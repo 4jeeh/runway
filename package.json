@@ -1,14 +1,16 @@
 {
   "name": "runway",
   "version": "2.0.0",
-  "description": "Swiss Minimalist Personal & Venture Financial Ledger — Burn Rate, Financial Runway, and 50/30/20 Allocation Engine",
+  "description": "Simulator arus kas, daya tahan dana, dan alokasi anggaran.",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "simulate": "node src/cli.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint . --max-warnings 0",
+    "smoke": "node --test tests/web.smoke.js"
   },
   "keywords": [
     "fintech",
@@ -22,6 +24,11 @@
   "author": "4jeeh",
   "license": "MIT",
   "devDependencies": {
-    "vite": "^6.0.0"
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "playwright": "^1.66.1",
+    "vite": "^6.4.6"
   }
 }

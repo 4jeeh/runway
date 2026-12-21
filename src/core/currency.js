@@ -1,9 +1,3 @@
-/**
- * @file currency.js
- * @description Multi-currency specification, precision formatting, and FX conversion engine
- * supporting USD, EUR, and IDR for the Runway Swiss Minimalist Financial Ledger.
- */
-
 export const SUPPORTED_CURRENCIES = Object.freeze({
   USD: {
     code: 'USD',
@@ -43,66 +37,70 @@ export const SUPPORTED_CURRENCIES = Object.freeze({
  * @returns {object} Currency descriptor
  */
 export function getCurrencyConfig(currencyCode = 'USD') {
-  const normalized = String(currencyCode || 'USD').trim().toUpperCase();
+  const normalized = String(currencyCode).trim().toUpperCase();
   const config = SUPPORTED_CURRENCIES[normalized];
-  if (!config) {
-    throw new Error(`Unsupported currency code: "${currencyCode}". Supported: USD, EUR, IDR.`);
+  if (!Object.hasOwn(SUPPORTED_CURRENCIES, normalized)) {
+    throw new Error('Pilih USD, EUR, atau IDR.');
   }
   return config;
 }
 
-/**
- * Deterministic, locale-independent tabular currency formatter.
- * Ensures identical output across browser engines and Node.js runtimes.
- *
- * @param {number} amount - Monetary value to format
- * @param {string} [currencyCode='USD'] - Target currency ('USD' | 'EUR' | 'IDR')
- * @param {object} [options={}] - Formatting options
- * @param {boolean} [options.showPlus=false] - Prefix positive numbers with '+'
- * @param {number} [options.decimals] - Override default decimal places
- * @returns {string} Formatted monetary string
- */
-export function formatCurrency(amount, currencyCode = 'USD', options = {}) {
-  const config = getCurrencyConfig(currencyCode);
-  const numeric = Number.isFinite(Number(amount)) ? Number(amount) : 0;
-  const decimals = typeof options.decimals === 'number' ? options.decimals : config.decimals;
 
-  const isNegative = numeric < -1e-9;
-  const isPositive = numeric > 1e-9;
-  const absValue = Math.abs(numeric);
+export const MAX_AMOUNT = 10_000_000_000_000;
 
-  const fixed = absValue.toFixed(decimals);
-  const [intPart, decPart] = fixed.split('.');
-
-  const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, config.thousandSep);
-  const formattedNumber =
-    decimals > 0 ? `${groupedInt}${config.decimalSep}${decPart}` : groupedInt;
-
-  const signPrefix = isNegative ? '-' : options.showPlus && isPositive ? '+' : '';
-  return `${signPrefix}${config.symbol}${formattedNumber}`;
+// Common denominator for the fixed 100, 92 and 1,585,000 minor units per USD.
+// Keep amounts in this unit until the boundary of the report.
+const unitsPerDollar = 36_455_000n;
+function unitSize(code) {
+  const rate = getCurrencyConfig(code).rateFromUSD;
+  return unitsPerDollar / BigInt(Math.round(rate * 100));
 }
 
-/**
- * Convert an amount between any two supported currencies (USD, EUR, IDR).
- *
- * @param {number} amount - Source amount
- * @param {string} fromCurrency - Source ISO currency code
- * @param {string} toCurrency - Target ISO currency code
- * @returns {number} Converted monetary amount
- */
+export function cents(amount) {
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0 || amount > MAX_AMOUNT) {
+    throw new RangeError('Masukkan angka dari 0 hingga 10 triliun.');
+  }
+  if (amount < .005) return 0n;
+  const [whole, fraction = ''] = String(amount).split('.');
+  const digits = fraction.padEnd(3, '0');
+  return BigInt(whole) * 100n + BigInt(digits.slice(0, 2)) + BigInt(digits[2] >= '5');
+}
+
+export function toUnits(amount, currency) {
+  return cents(amount) * unitSize(currency);
+}
+
+export function fromUnits(units, currency, divisor = 1) {
+  const size = unitSize(currency) * BigInt(divisor);
+  const abs = units < 0n ? -units : units;
+  const rounded = (abs + size / 2n) / size;
+  if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError('Proyeksi terlalu besar untuk mata uang ini. Kurangi nominal atau ganti mata uang.');
+  }
+  return Number(units < 0n ? -rounded : rounded) / 100;
+}
+
+export function scaleAmount(amount, percent) {
+  return Number((cents(amount) * BigInt(percent) + 50n) / 100n) / 100;
+}
+
 export function convertCurrency(amount, fromCurrency, toCurrency) {
-  const numeric = Number(amount);
-  if (!Number.isFinite(numeric)) {
-    throw new Error('Amount must be a finite number.');
-  }
-  const source = getCurrencyConfig(fromCurrency);
-  const target = getCurrencyConfig(toCurrency);
-
-  if (source.code === target.code) {
-    return numeric;
-  }
-
-  const amountInUSD = numeric / source.rateFromUSD;
-  const converted = amountInUSD * target.rateFromUSD;
-  return Number(converted.toFixed(4));
+  return fromUnits(toUnits(amount, fromCurrency), toCurrency);
 }
+
+export function formatCurrency(amount, currencyCode = 'USD', options = {}) {
+  if (!Number.isFinite(amount)) throw new TypeError('Nominal tidak valid.');
+  const config = getCurrencyConfig(currencyCode);
+  const decimals = options.decimals ?? config.decimals;
+  const [whole, fraction] = Math.abs(amount).toFixed(decimals).split('.');
+  const integer = whole.replace(/\B(?=(\d{3})+(?!\d))/g, config.thousandSep);
+  const sign = amount < 0 ? '-' : options.showPlus && amount > 0 ? '+' : '';
+  const symbol = options.hideSymbol ? '' : config.symbol;
+  return sign + symbol + integer + (decimals ? config.decimalSep + fraction : '');
+}
+
+export function money(amount, currency, showPlus = false) {
+  return formatCurrency(amount, currency, { showPlus, decimals: Number.isInteger(amount) ? 0 : 2 });
+}
+
+export const rateNote = 'Kurs tetap untuk simulasi. 1 USD = 0,92 EUR = 15.850 IDR.';

@@ -1,102 +1,69 @@
-/**
- * @file exporter.js
- * @description Audit report generator for Runway.
- * Produces structured Swiss-grid plaintext reports (.txt) and JSON/CSV payloads.
- */
+import { money, rateNote } from './currency.js';
+import { labels } from './runwayEngine.js';
 
-import { formatCurrency } from './currency.js';
+const decimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+export const number = value => decimal.format(value);
+export const pct = value => value === null ? '—' : number(value) + '%';
 
-/**
- * Format runway months/days into a clean institutional string.
- * @param {number} months
- * @param {number} days
- * @returns {string}
- */
-export function formatRunwayHorizon(months, days) {
-  if (!Number.isFinite(months) || !Number.isFinite(days)) {
-    return 'INFINITE (SELF-SUSTAINING)';
-  }
-  return `${months.toFixed(2)} MO (${days} DAYS)`;
+export function duration(months) {
+  if (!Number.isFinite(months)) return 'Tidak berkurang';
+  if (months > 0 && months < 0.01) return '< 0,01 bulan';
+  return number(months) + ' bulan';
 }
 
-/**
- * Generate a Swiss Minimalist plaintext financial audit report (evolution of Laporan_Keuangan.txt).
- * @param {object} report - Output of analyzeFinancialLedger()
- * @returns {string} Formatted ASCII/UTF-8 ledger report
- */
-export function generateTextAuditReport(report) {
-  const ccy = report.currency;
-  const line = '='.repeat(86);
-  const thin = '-'.repeat(86);
+export function withoutIncome(report) {
+  if (!Number.isFinite(report.runway.grossMonths)) return 'Tanpa pengeluaran';
+  if (!report.runway.grossMonths && report.cashReserve > 0) return '< 0,01 bulan';
+  return duration(report.runway.grossMonths);
+}
 
-  const rows = [];
-  rows.push(line);
-  rows.push('RUNWAY // SWISS MINIMALIST FINANCIAL LEDGER & RUNWAY AUDIT REPORT');
-  rows.push(`CURRENCY: ${ccy} | STATUS: ${report.status} | BURN RATIO: ${report.expenseRatio.toFixed(2)}%`);
-  rows.push(line);
-  rows.push('');
-  rows.push('1.0 EXECUTIVE TELEMETRY');
-  rows.push(thin);
-  rows.push(
-    `Monthly Income Inflow      : ${formatCurrency(report.monthlyIncome, ccy).padStart(20)}`
-  );
-  rows.push(
-    `Liquid Cash Reserve        : ${formatCurrency(report.cashReserve, ccy).padStart(20)}`
-  );
-  rows.push(
-    `Monthly Gross Burn Rate    : ${formatCurrency(report.grossBurnRate, ccy).padStart(20)}  (${formatCurrency(report.dailyBurnRate, ccy)}/day)`
-  );
-  rows.push(
-    `Net Monthly Cashflow       : ${formatCurrency(report.netCashflow, ccy, { showPlus: true }).padStart(20)}`
-  );
-  rows.push(
-    `Zero-Income Gross Runway   : ${formatRunwayHorizon(report.runway.grossMonths, report.runway.grossDays).padStart(20)}`
-  );
-  rows.push(
-    `Deficit Depletion Runway   : ${formatRunwayHorizon(report.runway.netMonths, report.runway.netDays).padStart(20)}`
-  );
-  rows.push('');
-  rows.push('2.0 CATEGORIZED EXPENSE LEDGER');
-  rows.push(thin);
-  rows.push(
-    `${'IDX'.padEnd(5)}${'CATEGORY'.padEnd(28)}${'BUCKET'.padEnd(10)}${'AMOUNT'.padStart(18)}${'% BURN'.padStart(12)}${'% INC'.padStart(13)}`
-  );
-  rows.push(thin);
+export function summary(r) {
+  const amount = money(Math.abs(r.netCashflow), r.currency);
+  if (r.status === 'SURPLUS') return 'Saldo bertambah ' + amount + ' per bulan.';
+  if (r.status === 'BREAKEVEN') return 'Pemasukan dan pengeluaran seimbang. Saldo tetap.';
+  if (r.runway.depletionMonth === 0) return 'Saldo sudah nol. Kekurangan ' + amount + ' per bulan.';
+  return 'Saldo berkurang ' + amount + ' per bulan.';
+}
 
-  for (const item of report.expenses) {
-    const idxStr = String(item.index).padStart(2, '0').padEnd(5);
-    const catStr = item.category.slice(0, 26).padEnd(28);
-    const bktStr = item.bucket.padEnd(10);
-    const amtStr = formatCurrency(item.amount, ccy).padStart(18);
-    const burnStr = `${item.shareOfExpenses.toFixed(2)}%`.padStart(12);
-    const incStr = `${item.shareOfIncome.toFixed(2)}%`.padStart(13);
-    rows.push(`${idxStr}${catStr}${bktStr}${amtStr}${burnStr}${incStr}`);
-  }
-
-  rows.push(thin);
-  rows.push('');
-  rows.push('3.0 50/30/20 ALLOCATION BENCHMARK');
-  rows.push(thin);
-  rows.push(
-    `${'BUCKET'.padEnd(26)}${'ACTUAL'.padStart(18)}${'SHARE'.padStart(10)}${'TARGET'.padStart(10)}${'VARIANCE'.padStart(10)}${'STATUS'.padStart(12)}`
-  );
-  rows.push(thin);
-
-  for (const key of ['needs', 'wants', 'savings']) {
-    const b = report.rule503020[key];
-    const sign = b.variancePct > 0 ? '+' : '';
-    const statusLabel = b.status === 'DEFICIT_OR_UNDERSAVED' ? 'UNDERSAVED' : b.status;
-    rows.push(
-      `${b.label.padEnd(26)}${formatCurrency(b.amount, ccy).padStart(18)}${`${b.actualPct.toFixed(2)}%`.padStart(10)}${`${b.targetPct.toFixed(2)}%`.padStart(10)}${`${sign}${b.variancePct.toFixed(2)}%`.padStart(10)}${statusLabel.padStart(12)}`
-    );
-  }
-
-  rows.push(thin);
-  rows.push('');
-  rows.push('4.0 ADVISORY DIRECTIVE');
-  rows.push(thin);
-  rows.push(report.advisory);
-  rows.push(line);
-
+export function generateTextAuditReport(r) {
+  const m = n => money(n, r.currency);
+  const rules = Object.values(r.rule503020);
+  const rows = [
+    'Runway · Laporan arus kas (' + r.currency + ')', summary(r),
+    'Saldo awal             ' + m(r.cashReserve),
+    'Pemasukan bulanan      ' + m(r.monthlyIncome),
+    'Pengeluaran bulanan    ' + m(r.grossBurnRate),
+    'Pengeluaran per hari   ' + m(r.dailyBurnRate),
+    'Arus kas bersih        ' + money(r.netCashflow, r.currency, true),
+    'Pemakaian cadangan     ' + m(r.netBurnRate) + ' per bulan',
+    'Daya tahan dana        ' + duration(r.runway.depletionMonth ?? Infinity),
+    'Tanpa pemasukan        ' + withoutIncome(r),
+    'Porsi pengeluaran      ' + pct(r.expenseRatio),
+    'Tabungan bersih        ' + pct(r.savingsRate) + ' dari pemasukan',
+    '', 'Pengeluaran bulanan | Kelompok | Nominal | Porsi pengeluaran | Porsi pemasukan',
+    ...r.expenses.map(e => [e.category, labels[e.bucket], m(e.amount), pct(e.shareOfExpenses),
+      pct(e.shareOfIncome)].join(' | ')),
+    '', 'Acuan anggaran ' + rules.map(b => b.targetPct).join('/'),
+    'Kelompok | Nominal | Aktual | Acuan',
+    ...rules.map(b => [b.label, m(b.amount), pct(b.actualPct), pct(b.targetPct)].join(' | ')),
+    'Alokasi tabungan mencakup transfer dan sisa pemasukan positif. Tabungan bersih memperhitungkan defisit.',
+    '', 'Bulan | Saldo | Kekurangan kumulatif',
+    ...r.projection.map(p => [p.month, m(p.balance), m(p.shortfall)].join(' | ')),
+    '', 'Estimasi memakai arus kas tetap, 30 hari per bulan. Persentase tanpa dasar ditandai —.',
+    rateNote, 'Nominal ditampilkan dalam mata uang pilihan dan dibulatkan hingga dua desimal.',
+  ];
   return rows.join('\n');
+}
+
+export function exportSimulation(result) {
+  const { current, alternative, incomeChange, cut, name, modified } = result;
+  const sections = [
+    result.isExample ? (modified ? 'Data diubah dari contoh ' : 'Contoh ') + name : name,
+    'Kondisi awal', generateTextAuditReport(current),
+  ];
+  if (cut || incomeChange) sections.push(
+    'Simulasi · Perubahan pemasukan ' + pct(incomeChange) + ', penghematan ' + pct(cut),
+    generateTextAuditReport(alternative)
+  );
+  return sections.join('\n\n');
 }

@@ -1,302 +1,189 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RUNWAY // Swiss Minimalist Financial Ledger</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/src/styles/ledger.css" />
-  </head>
-  <body>
-    <div class="ledger-shell">
-      <!-- TOP INSTRUMENT BAR -->
-      <header class="topbar">
-        <div class="topbar-brand">
-          <span class="brand-index">SYS // RWY-02</span>
-          <h1 class="brand-title">RUNWAY</h1>
-          <span class="brand-subtitle">SWISS MINIMALIST FINANCIAL LEDGER &amp; BURN ENGINE</span>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Runway · Simulator arus kas</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/plex.woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/ledger.css">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v3"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 10a8.5 8.5 0 1 1 .7 6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
+  <a class="skip" href="#analysis">Lewati ke hasil</a>
+  <header class="topbar">
+    <div class="bar-inner">
+      <h1 class="wordmark"><img src="/mark.svg" width="34" height="32" alt="">Runway <span>Simulator arus kas</span></h1>
+      <div class="tools">
+        <button id="undo-btn" class="link secondary" disabled aria-label="Urungkan perubahan" title="Urungkan perubahan">
+          <svg aria-hidden="true"><use href="#undo"/></svg><span>Urungkan</span>
+        </button>
+        <div class="select">
+          <select id="currency-select" aria-label="Mata uang tampilan" aria-describedby="rate">
+            <option>USD</option><option>EUR</option><option>IDR</option>
+          </select>
+          <svg aria-hidden="true"><use href="#chevron"/></svg>
         </div>
-
-        <div class="topbar-controls">
-          <div class="control-group">
-            <label for="scenario-select" class="control-label">PRESET SCENARIO</label>
-            <select id="scenario-select" class="swiss-select" aria-label="Preset Scenario">
-              <option value="SURPLUS_USD">01 // SURPLUS BASELINE (USD)</option>
-              <option value="DEFICIT_USD">02 // DEFICIT STRESS (USD)</option>
-              <option value="ACADEMIC_IDR">03 // CAMPUS LEDGER (IDR)</option>
-              <option value="CONTINENTAL_EUR">04 // CONTINENTAL LEDGER (EUR)</option>
-            </select>
-          </div>
-
-          <div class="control-group">
-            <label for="currency-select" class="control-label">CURRENCY (FX)</label>
-            <select id="currency-select" class="swiss-select tabular" aria-label="Currency">
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="IDR">IDR (Rp)</option>
-            </select>
-          </div>
-
-          <button id="export-txt-btn" type="button" class="swiss-btn">
-            EXPORT AUDIT (.TXT)
-          </button>
-        </div>
-      </header>
-
-      <!-- EXECUTIVE KPI TELEMETRY STRIP -->
-      <section class="kpi-grid" aria-label="Key Financial Metrics">
-        <article class="kpi-cell">
-          <div class="kpi-header">
-            <span class="kpi-index">01 // FINANCIAL RUNWAY</span>
-            <span id="kpi-runway-badge" class="status-pill">AUTONOMOUS</span>
-          </div>
-          <div id="kpi-runway-primary" class="kpi-value tabular">0.00 MO</div>
-          <div class="kpi-subgrid tabular">
-            <div class="kpi-subrow">
-              <span>HORIZON (DAYS)</span>
-              <span id="kpi-runway-days">0 DAYS</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>ZERO-INC GROSS RUNWAY</span>
-              <span id="kpi-runway-gross">0.00 MO</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>DEFICIT NET RUNWAY</span>
-              <span id="kpi-runway-net">INFINITE</span>
-            </div>
-          </div>
-        </article>
-
-        <article class="kpi-cell">
-          <div class="kpi-header">
-            <span class="kpi-index">02 // MONTHLY BURN RATE</span>
-            <span id="kpi-burn-ratio-badge" class="status-pill">0.00% OF INC</span>
-          </div>
-          <div id="kpi-gross-burn" class="kpi-value tabular">$0.00</div>
-          <div class="kpi-subgrid tabular">
-            <div class="kpi-subrow">
-              <span>DAILY BURN VELOCITY</span>
-              <span id="kpi-daily-burn">$0.00 / DAY</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>NET DEFICIT BURN</span>
-              <span id="kpi-net-burn">$0.00 / MO</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>PEAK EXPENSE DRIVER</span>
-              <span id="kpi-peak-driver">—</span>
-            </div>
-          </div>
-        </article>
-
-        <article class="kpi-cell">
-          <div class="kpi-header">
-            <span class="kpi-index">03 // NET MONTHLY CASHFLOW</span>
-            <span id="kpi-status-badge" class="status-pill">SURPLUS</span>
-          </div>
-          <div id="kpi-net-cashflow" class="kpi-value tabular">+$0.00</div>
-          <div class="kpi-subgrid tabular">
-            <div class="kpi-subrow">
-              <span>MONTHLY INFLOW</span>
-              <span id="kpi-monthly-income">$0.00</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>OPERATING MARGIN</span>
-              <span id="kpi-net-margin">+0.00%</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>ACTIVE CATEGORIES</span>
-              <span id="kpi-category-count">0 ITEMS</span>
-            </div>
-          </div>
-        </article>
-
-        <article class="kpi-cell">
-          <div class="kpi-header">
-            <span class="kpi-index">04 // LIQUID TREASURY RESERVE</span>
-            <span class="status-pill status-neutral">CAPITAL BASE</span>
-          </div>
-          <div id="kpi-cash-reserve" class="kpi-value tabular">$0.00</div>
-          <div class="kpi-subgrid tabular">
-            <div class="kpi-subrow">
-              <span>POST-CYCLE BUFFER</span>
-              <span id="kpi-effective-buffer">$0.00</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>SAVINGS ALLOCATION</span>
-              <span id="kpi-savings-rate">0.00%</span>
-            </div>
-            <div class="kpi-subrow">
-              <span>50/30/20 COMPLIANCE</span>
-              <span id="kpi-rule-compliance">OPTIMAL</span>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <!-- MAIN SWISS GRID WORKSPACE -->
-      <main class="workspace-grid">
-        <!-- LEFT PANEL: PARAMETERS, 50/30/20 MATRIX & ENTRY FORM -->
-        <aside class="panel-column">
-          <!-- CAPITAL PARAMETERS -->
-          <section class="ledger-panel">
-            <div class="panel-header">
-              <span class="panel-title">A // CAPITAL &amp; RESERVE PARAMETERS</span>
-              <span id="active-currency-tag" class="panel-meta tabular">CCY: USD</span>
-            </div>
-            <div class="panel-body">
-              <div class="field-grid">
-                <div class="field-item">
-                  <label for="input-income" class="field-label">MONTHLY INCOME INFLOW</label>
-                  <input
-                    id="input-income"
-                    type="number"
-                    min="0"
-                    step="any"
-                    class="swiss-input tabular"
-                    value="5000"
-                  />
-                </div>
-                <div class="field-item">
-                  <label for="input-reserve" class="field-label">LIQUID CASH RESERVE</label>
-                  <input
-                    id="input-reserve"
-                    type="number"
-                    min="0"
-                    step="any"
-                    class="swiss-input tabular"
-                    value="18000"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- 50/30/20 ALLOCATION BENCHMARK -->
-          <section class="ledger-panel">
-            <div class="panel-header">
-              <span class="panel-title">B // 50 / 30 / 20 ALLOCATION RULE AUDIT</span>
-              <span class="panel-meta">NEEDS · WANTS · SAVINGS</span>
-            </div>
-            <div class="panel-body no-padding">
-              <table class="swiss-table compact-table tabular" aria-label="50/30/20 Rule Table">
-                <thead>
-                  <tr>
-                    <th>BUCKET</th>
-                    <th class="num-col">ACTUAL</th>
-                    <th class="num-col">SHARE</th>
-                    <th class="num-col">TARGET</th>
-                    <th class="num-col">Δ VAR</th>
-                    <th class="status-col">STATE</th>
-                  </tr>
-                </thead>
-                <tbody id="rule-503020-tbody"></tbody>
-              </table>
-              <div id="rule-bars-container" class="rule-bars-wrapper"></div>
-            </div>
-          </section>
-
-          <!-- APPEND EXPENSE FORM -->
-          <section class="ledger-panel">
-            <div class="panel-header">
-              <span class="panel-title">C // APPEND EXPENSE LINE ITEM</span>
-              <span class="panel-meta">NO DUPLICATES</span>
-            </div>
-            <form id="add-expense-form" class="panel-body" novalidate>
-              <div class="form-stack">
-                <div class="field-item">
-                  <label for="expense-category" class="field-label">CATEGORY IDENTIFIER</label>
-                  <input
-                    id="expense-category"
-                    type="text"
-                    class="swiss-input"
-                    placeholder="e.g. Server Infrastructure"
-                    required
-                  />
-                </div>
-                <div class="field-grid">
-                  <div class="field-item">
-                    <label for="expense-bucket" class="field-label">50/30/20 BUCKET</label>
-                    <select id="expense-bucket" class="swiss-select">
-                      <option value="NEEDS">NEEDS (50%)</option>
-                      <option value="WANTS">WANTS (30%)</option>
-                      <option value="SAVINGS">SAVINGS (20%)</option>
-                    </select>
-                  </div>
-                  <div class="field-item">
-                    <label for="expense-amount" class="field-label">MONTHLY OUTFLOW</label>
-                    <input
-                      id="expense-amount"
-                      type="number"
-                      min="0"
-                      step="any"
-                      class="swiss-input tabular"
-                      placeholder="0.00"
-                      required
-                    />
-                  </div>
-                </div>
-                <div id="form-error-msg" class="form-error" role="alert" hidden></div>
-                <button type="submit" class="swiss-btn swiss-btn-primary full-width">
-                  + COMMIT LINE ITEM TO LEDGER
-                </button>
-              </div>
-            </form>
-          </section>
-        </aside>
-
-        <!-- RIGHT PANEL: DATA-DENSE LEDGER TABLE & DIAGNOSTIC REPORT -->
-        <section class="main-column">
-          <div class="ledger-panel">
-            <div class="panel-header">
-              <span class="panel-title">D // CATEGORIZED MONTHLY EXPENSE LEDGER</span>
-              <span class="panel-meta tabular">SORTED BY MAGNITUDE (DESC)</span>
-            </div>
-            <div class="table-scroll">
-              <table class="swiss-table tabular" aria-label="Categorized Monthly Expense Ledger">
-                <thead>
-                  <tr>
-                    <th class="idx-col">IDX</th>
-                    <th>CATEGORY</th>
-                    <th>BUCKET</th>
-                    <th class="num-col">MONTHLY AMOUNT</th>
-                    <th class="num-col">% BURN</th>
-                    <th class="num-col">% INCOME</th>
-                    <th class="bar-col">PROPORTION</th>
-                    <th class="act-col">CMD</th>
-                  </tr>
-                </thead>
-                <tbody id="expense-ledger-tbody"></tbody>
-                <tfoot id="expense-ledger-tfoot"></tfoot>
-              </table>
-            </div>
-          </div>
-
-          <!-- ADVISORY & AUDIT STREAM -->
-          <div class="ledger-panel">
-            <div class="panel-header">
-              <span class="panel-title">E // INSTITUTIONAL DIAGNOSTIC &amp; AUDIT LOG</span>
-              <span id="advisory-status-code" class="panel-meta tabular">STATE: NOMINAL</span>
-            </div>
-            <div class="panel-body">
-              <div id="advisory-banner" class="advisory-box"></div>
-              <details class="audit-preview-details">
-                <summary class="audit-summary">
-                  VIEW RAW PLAINTEXT AUDIT LEDGER (RUNWAY_AUDIT_REPORT.TXT)
-                </summary>
-                <pre id="raw-audit-output" class="raw-audit-pre tabular"></pre>
-              </details>
-            </div>
-          </div>
-        </section>
-      </main>
+        <button id="export-txt-btn" class="primary" aria-label="Ekspor laporan teks">
+          <svg aria-hidden="true"><use href="#download"/></svg>Ekspor <span>laporan</span>
+        </button>
+      </div>
     </div>
-
-    <script type="module" src="/src/main.js"></script>
-  </body>
+  </header>
+  <noscript>Aktifkan JavaScript untuk menghitung proyeksi saldo.</noscript>
+  <main class="workspace">
+    <aside id="settings" aria-label="Pengaturan simulasi" tabindex="-1">
+      <a class="back" href="#analysis"><span id="current-summary"></span>Lihat hasil</a>
+      <div class="inputs">
+        <section>
+          <div class="heading">
+            <h2>Data keuangan</h2>
+            <button id="reset-data" class="icon" aria-label="Pulihkan data contoh" title="Pulihkan data contoh">
+              <svg aria-hidden="true"><use href="#reset"/></svg>
+            </button>
+          </div>
+          <div class="select">
+            <select id="scenario-select" aria-label="Pilih data awal"></select>
+            <svg aria-hidden="true"><use href="#chevron"/></svg>
+          </div>
+          <label class="field" for="input-reserve">Saldo saat ini</label>
+          <div class="amount"><span aria-hidden="true"></span>
+            <input type="text" inputmode="decimal" autocomplete="off" id="input-reserve" aria-describedby="error-reserve" required>
+          </div>
+          <p class="error" id="error-reserve" role="alert"></p>
+          <label class="field" for="input-income">Pemasukan per bulan</label>
+          <div class="amount"><span aria-hidden="true"></span>
+            <input type="text" inputmode="decimal" autocomplete="off" id="input-income" aria-describedby="error-income" required>
+          </div>
+          <p class="error" id="error-income" role="alert"></p>
+          <div class="field">Pengeluaran per bulan</div>
+          <button id="expense-jump" class="amount">
+            <span></span><strong id="gross"></strong>Rincian<span class="sr"> pengeluaran per bulan</span>
+            <svg aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+        </section>
+        <section class="what-if">
+          <div class="heading">
+            <h2>Simulasi</h2>
+            <button id="reset-sim" class="link">Atur ulang</button>
+          </div>
+          <label for="income-change">Perubahan pemasukan <output id="income-pct" for="income-change"></output></label>
+          <div class="slider"><input type="range" id="income-change" min="-100" max="100" step="1" value="0"></div>
+          <div class="ends" aria-hidden="true"><span>−100%</span><span>0%</span><span>+100%</span></div>
+          <label class="toggle" for="stop-income">Tanpa pemasukan
+            <input type="checkbox" role="switch" id="stop-income">
+          </label>
+          <label for="cut">Penghematan <output id="cut-pct" for="cut"></output></label>
+          <div class="slider"><input type="range" id="cut" min="0" max="100" step="1" value="10"></div>
+          <div class="ends" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
+          <p id="saving-hint"></p>
+        </section>
+        <p class="rate" id="rate"></p>
+      </div>
+    </aside>
+    <section id="analysis" aria-label="Hasil simulasi" tabindex="-1">
+      <div class="headline"><h2>Daya tahan dana</h2><a href="#settings">Atur simulasi</a></div>
+      <div id="runway" aria-live="polite" aria-atomic="true"></div>
+      <p id="insight"></p>
+      <figure aria-labelledby="projection-title">
+        <div class="chart-head">
+          <h3 id="projection-title">Proyeksi saldo</h3>
+          <div class="legend">
+            <span>Kondisi awal</span><span id="alt-label">Simulasi</span>
+          </div>
+          <div class="select">
+            <select id="months" aria-label="Periode proyeksi">
+              <option value="6">6 bulan</option><option value="12" selected>12 bulan</option>
+              <option value="24">24 bulan</option><option value="36">36 bulan</option>
+            </select>
+            <svg aria-hidden="true"><use href="#chevron"/></svg>
+          </div>
+        </div>
+        <div class="plot">
+          <svg id="chart" role="img" aria-labelledby="projection-title" aria-describedby="chart-description"></svg>
+          <input type="range" min="0" max="12" value="0" id="cursor" aria-label="Telusuri saldo per bulan" aria-describedby="chart-description">
+          <div id="tooltip" hidden></div>
+        </div>
+        <figcaption id="chart-description">Estimasi dengan arus kas tetap. <span>Geser atau gunakan tombol panah untuk melihat saldo tiap bulan.</span></figcaption>
+      </figure>
+      <dl id="metrics"></dl>
+    </section>
+    <section id="detail" aria-label="Rincian keuangan">
+      <nav aria-label="Pilih rincian">
+        <button aria-pressed="true" data-view="expenses">Pengeluaran</button>
+        <button aria-pressed="false" data-view="budget">Anggaran</button>
+        <button aria-pressed="false" data-view="balances">Saldo bulanan</button>
+      </nav>
+      <section id="expenses">
+        <div class="heading">
+          <h2>Pengeluaran bulanan</h2>
+          <button id="add" class="outline"><svg aria-hidden="true"><use href="#plus"/></svg>Tambah</button>
+        </div>
+        <ul id="items"></ul>
+        <p class="footnote" id="total"></p>
+      </section>
+      <section id="budget" hidden>
+        <div class="heading">
+          <h2>Alokasi anggaran</h2>
+          <button class="outline" id="edit-targets">Ubah acuan</button>
+        </div>
+        <p class="footnote">Porsi dari pemasukan awal. Tabungan mencakup transfer dan sisa pemasukan yang positif.</p>
+        <div id="allocation"></div>
+        <p class="footnote" id="net-savings"></p>
+      </section>
+      <section id="balances" hidden>
+        <h2>Saldo bulanan</h2>
+        <p class="footnote">Setelah saldo habis, jumlah yang belum terpenuhi ditampilkan sebagai kekurangan kumulatif.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel proyeksi saldo">
+          <table><thead><tr><th scope="col">Bulan</th><th scope="col">Kondisi awal</th><th scope="col">Simulasi</th></tr></thead>
+            <tbody id="monthly"></tbody>
+          </table>
+        </div>
+      </section>
+      <details id="assumptions">
+        <summary>Asumsi &amp; cara menghitung</summary>
+        <p id="context"></p>
+        <p>Saldo awal adalah uang yang tersedia hari ini. Daya tahan dana dihitung dari saldo dibagi defisit bulanan. Jika pemasukan menutup pengeluaran, saldo tidak berkurang.</p>
+        <p>Tanpa pemasukan, seluruh pengeluaran tetap berjalan sejak hari ini. Penghematan berlaku merata, termasuk transfer ke tabungan di luar saldo ini.</p>
+        <p>Proyeksi memakai arus kas tetap dan 30 hari per bulan, tanpa bunga atau inflasi. Hasil aktual bisa berbeda. Tampilan dibulatkan hingga dua desimal. Data hanya berlaku selama halaman ini terbuka.</p>
+      </details>
+    </section>
+  </main>
+  <div class="notice" id="notice" role="alert"></div>
+  <dialog id="editor" aria-labelledby="dialog-title">
+    <form id="edit-form">
+      <div class="heading">
+        <h2 id="dialog-title"></h2>
+        <button type="button" class="icon cancel" aria-label="Tutup"><svg aria-hidden="true"><use href="#close"/></svg></button>
+      </div>
+      <fieldset id="category-fields">
+        <label class="field" for="expense-category">Nama kategori</label>
+        <input id="expense-category" required maxlength="80" autocomplete="off">
+        <label class="field" for="expense-bucket">Kelompok anggaran</label>
+        <select id="expense-bucket"><option value="NEEDS">Kebutuhan</option><option value="WANTS">Keinginan</option><option value="SAVINGS">Tabungan</option></select>
+        <label class="field" for="expense-amount">Nominal per bulan</label>
+        <div class="amount"><span aria-hidden="true"></span><input type="text" id="expense-amount" inputmode="decimal" required autocomplete="off"></div>
+      </fieldset>
+      <fieldset id="target-fields">
+        <p>Masukkan persentase bulat dengan total 100%.</p>
+        <label class="field" for="needs">Kebutuhan (%)</label><input id="needs" type="number" min="0" max="100" required>
+        <label class="field" for="wants">Keinginan (%)</label><input id="wants" type="number" min="0" max="100" required>
+        <label class="field" for="savings">Tabungan (%)</label><input id="savings" type="number" min="0" max="100" required>
+      </fieldset>
+      <p class="error" role="alert" id="form-error"></p>
+      <div class="actions"><button type="button" class="cancel outline">Batal</button><button class="primary">Simpan</button></div>
+    </form>
+  </dialog>
+</body>
 </html>

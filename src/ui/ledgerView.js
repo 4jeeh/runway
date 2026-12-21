@@ -1,435 +1,195 @@
-/**
- * @file ledgerView.js
- * @description DOM rendering and interactive state controller for the Runway Swiss Minimalist Ledger UI.
- */
+import { formatCurrency, getCurrencyConfig, money, rateNote } from '../core/currency.js';
+import { duration, number, pct, summary, withoutIncome } from '../core/exporter.js';
+import { labels } from '../core/runwayEngine.js';
+import { balanceText, setupChart } from './chart.js';
 
-import { convertCurrency, formatCurrency } from '../core/currency.js';
-import { formatRunwayHorizon, generateTextAuditReport } from '../core/exporter.js';
-import { analyzeFinancialLedger, isDuplicateCategory } from '../core/runwayEngine.js';
-import { SIMULATION_SCENARIOS } from '../core/scenarios.js';
+export const byId = id => document.getElementById(id);
 
-export class LedgerAppController {
-  constructor() {
-    const initial = SIMULATION_SCENARIOS.SURPLUS_USD;
-    this.state = {
-      scenarioId: initial.id,
-      currency: initial.currency,
-      monthlyIncome: initial.monthlyIncome,
-      cashReserve: initial.cashReserve,
-      expenses: initial.expenses.map((item) => ({ ...item })),
-    };
-  }
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
 
-  init() {
-    this.cacheElements();
-    this.bindEvents();
-    this.syncInputsFromState();
-    this.render();
-  }
+function icon(name) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  node.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(node.namespaceURI, 'use');
+  use.setAttribute('href', '#' + name);
+  node.append(use);
+  return node;
+}
 
-  cacheElements() {
-    this.elScenarioSelect = document.getElementById('scenario-select');
-    this.elCurrencySelect = document.getElementById('currency-select');
-    this.elExportBtn = document.getElementById('export-txt-btn');
+export function inputValue(amount, currency) {
+  return formatCurrency(amount, currency, { hideSymbol: true, decimals: Number.isInteger(amount) ? 0 : 2 });
+}
 
-    this.elInputIncome = document.getElementById('input-income');
-    this.elInputReserve = document.getElementById('input-reserve');
-    this.elActiveCurrencyTag = document.getElementById('active-currency-tag');
-
-    // KPI 01: Runway
-    this.elRunwayBadge = document.getElementById('kpi-runway-badge');
-    this.elRunwayPrimary = document.getElementById('kpi-runway-primary');
-    this.elRunwayDays = document.getElementById('kpi-runway-days');
-    this.elRunwayGross = document.getElementById('kpi-runway-gross');
-    this.elRunwayNet = document.getElementById('kpi-runway-net');
-
-    // KPI 02: Burn Rate
-    this.elBurnRatioBadge = document.getElementById('kpi-burn-ratio-badge');
-    this.elGrossBurn = document.getElementById('kpi-gross-burn');
-    this.elDailyBurn = document.getElementById('kpi-daily-burn');
-    this.elNetBurn = document.getElementById('kpi-net-burn');
-    this.elPeakDriver = document.getElementById('kpi-peak-driver');
-
-    // KPI 03: Net Cashflow
-    this.elStatusBadge = document.getElementById('kpi-status-badge');
-    this.elNetCashflow = document.getElementById('kpi-net-cashflow');
-    this.elMonthlyIncome = document.getElementById('kpi-monthly-income');
-    this.elNetMargin = document.getElementById('kpi-net-margin');
-    this.elCategoryCount = document.getElementById('kpi-category-count');
-
-    // KPI 04: Reserve
-    this.elCashReserve = document.getElementById('kpi-cash-reserve');
-    this.elEffectiveBuffer = document.getElementById('kpi-effective-buffer');
-    this.elSavingsRate = document.getElementById('kpi-savings-rate');
-    this.elRuleCompliance = document.getElementById('kpi-rule-compliance');
-
-    // Tables & Forms
-    this.elRuleTbody = document.getElementById('rule-503020-tbody');
-    this.elRuleBars = document.getElementById('rule-bars-container');
-    this.elLedgerTbody = document.getElementById('expense-ledger-tbody');
-    this.elLedgerTfoot = document.getElementById('expense-ledger-tfoot');
-
-    this.elAddForm = document.getElementById('add-expense-form');
-    this.elExpenseCategory = document.getElementById('expense-category');
-    this.elExpenseBucket = document.getElementById('expense-bucket');
-    this.elExpenseAmount = document.getElementById('expense-amount');
-    this.elFormError = document.getElementById('form-error-msg');
-
-    // Advisory & Raw Audit
-    this.elAdvisoryCode = document.getElementById('advisory-status-code');
-    this.elAdvisoryBanner = document.getElementById('advisory-banner');
-    this.elRawAuditOutput = document.getElementById('raw-audit-output');
-  }
-
-  bindEvents() {
-    this.elScenarioSelect.addEventListener('change', (e) => {
-      this.loadScenario(e.target.value);
-    });
-
-    this.elCurrencySelect.addEventListener('change', (e) => {
-      this.switchCurrency(e.target.value);
-    });
-
-    this.elInputIncome.addEventListener('input', (e) => {
-      const val = parseFloat(e.target.value);
-      this.state.monthlyIncome = Number.isFinite(val) && val >= 0 ? val : 0;
-      this.render();
-    });
-
-    this.elInputReserve.addEventListener('input', (e) => {
-      const val = parseFloat(e.target.value);
-      this.state.cashReserve = Number.isFinite(val) && val >= 0 ? val : 0;
-      this.render();
-    });
-
-    this.elAddForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      this.handleAddExpense();
-    });
-
-    this.elLedgerTbody.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-delete-category]');
-      if (btn) {
-        const category = btn.getAttribute('data-delete-category');
-        this.deleteExpense(category);
-      }
-    });
-
-    this.elExportBtn.addEventListener('click', () => {
-      this.exportReportFile();
-    });
-  }
-
-  loadScenario(scenarioId) {
-    const preset = SIMULATION_SCENARIOS[scenarioId];
-    if (!preset) return;
-
-    this.state = {
-      scenarioId: preset.id,
-      currency: preset.currency,
-      monthlyIncome: preset.monthlyIncome,
-      cashReserve: preset.cashReserve,
-      expenses: preset.expenses.map((item) => ({ ...item })),
-    };
-
-    this.hideFormError();
-    this.syncInputsFromState();
-    this.render();
-  }
-
-  switchCurrency(targetCurrency) {
-    const prevCurrency = this.state.currency;
-    if (prevCurrency === targetCurrency) return;
-
-    const roundForCcy = (val, ccy) =>
-      ccy === 'IDR' ? Math.round(val) : Number(val.toFixed(2));
-
-    this.state.monthlyIncome = roundForCcy(
-      convertCurrency(this.state.monthlyIncome, prevCurrency, targetCurrency),
-      targetCurrency
-    );
-    this.state.cashReserve = roundForCcy(
-      convertCurrency(this.state.cashReserve, prevCurrency, targetCurrency),
-      targetCurrency
-    );
-    this.state.expenses = this.state.expenses.map((item) => ({
-      ...item,
-      amount: roundForCcy(
-        convertCurrency(item.amount, prevCurrency, targetCurrency),
-        targetCurrency
-      ),
-    }));
-    this.state.currency = targetCurrency;
-
-    this.syncInputsFromState();
-    this.render();
-  }
-
-  syncInputsFromState() {
-    this.elScenarioSelect.value = this.state.scenarioId;
-    this.elCurrencySelect.value = this.state.currency;
-    this.elInputIncome.value = this.state.monthlyIncome;
-    this.elInputReserve.value = this.state.cashReserve;
-    this.elActiveCurrencyTag.textContent = `CCY: ${this.state.currency}`;
-  }
-
-  showFormError(msg) {
-    this.elFormError.textContent = msg;
-    this.elFormError.hidden = false;
-  }
-
-  hideFormError() {
-    this.elFormError.textContent = '';
-    this.elFormError.hidden = true;
-  }
-
-  handleAddExpense() {
-    this.hideFormError();
-    const category = this.elExpenseCategory.value.trim();
-    const bucket = this.elExpenseBucket.value;
-    const amount = parseFloat(this.elExpenseAmount.value);
-
-    if (!category) {
-      this.showFormError('ERROR: Category identifier cannot be empty.');
-      return;
+function renderInputs(plan, current) {
+  const { currency } = plan;
+  const name = byId('scenario-select');
+  name.value = plan.id;
+  for (const option of name.options) {
+    if (option.value === 'EMPTY') {
+      option.textContent = option.selected ? 'Data sendiri' : 'Mulai dari nol';
+      continue;
     }
-    if (isDuplicateCategory(this.state.expenses, category)) {
-      this.showFormError(`ERROR: Category "${category}" already exists in ledger.`);
-      return;
+    option.textContent = (option.selected && plan.modified ? 'Diubah · ' : 'Contoh · ') + option.dataset.name;
+  }
+  const reset = byId('reset-data');
+  reset.title = plan.id === 'EMPTY' ? 'Kosongkan data' : 'Pulihkan data contoh';
+  reset.setAttribute('aria-label', reset.title);
+  byId('currency-select').value = currency;
+  document.querySelectorAll('.amount span:first-child').forEach(span => span.textContent = getCurrencyConfig(currency).symbol);
+  for (const [key, amount] of [['income',current.monthlyIncome], ['reserve',current.cashReserve]]) {
+    const field = byId('input-' + key);
+    if (document.activeElement !== field && !field.hasAttribute('aria-invalid')) field.value = inputValue(amount, currency);
+  }
+  byId('gross').textContent = inputValue(current.grossBurnRate, currency);
+  byId('months').value = plan.months;
+  byId('income-pct').textContent = (plan.incomeChange > 0 ? '+' : '') + pct(plan.incomeChange);
+  byId('stop-income').checked = plan.incomeChange === -100;
+  byId('cut-pct').textContent = pct(plan.cut);
+  for (const [id, value] of [['income-change', plan.incomeChange], ['cut', plan.cut]]) {
+    const el = byId(id);
+    el.value = value;
+    el.setAttribute('aria-valuetext', pct(value));
+    el.parentElement.style.setProperty('--fill', (value - el.min) / (el.max - el.min) * 100 + '%');
+  }
+}
+
+function horizon(report) {
+  const months = report.runway.depletionMonth;
+  const node = element('span', undefined, 'horizon');
+  if (months === null) {
+    node.textContent = 'Tidak berkurang';
+    node.classList.add('stable');
+  } else {
+    const value = duration(months).replace(' bulan', '');
+    node.append(element('strong', value), element('span', 'bulan'));
+    if (value.length > 5) node.classList.add('long');
+  }
+  return node;
+}
+
+function renderPrimary({ current, alternative, cut, incomeChange }) {
+  const { currency } = current;
+  const runway = byId('runway');
+  const changed = current.netCashflow !== alternative.netCashflow;
+  const before = current.runway.depletionMonth;
+  const after = alternative.runway.depletionMonth;
+  const compare = changed && (before !== null || after !== null);
+  runway.replaceChildren(element('span', 'Kondisi awal', 'sr'), horizon(current));
+  if (compare) runway.append(icon('arrow'), element('span', 'Simulasi', 'sr'), horizon(alternative));
+  const delta = alternative.netCashflow - current.netCashflow;
+  let message = summary(alternative);
+  if (changed) {
+    const change = incomeChange || !cut ? 'Arus kas ' + (delta > 0 ? 'naik ' : 'turun ') : 'Hemat ';
+    message = change + money(Number(Math.abs(delta).toFixed(2)), currency) + ' per bulan. ';
+    if (before !== null && after !== null && Math.abs(after - before) >= 0.01) {
+      message += 'Dana bertahan ' + duration(Math.abs(after - before)) + (after > before ? ' lebih lama.' : ' lebih singkat.');
+    } else message += summary(alternative);
+  }
+  byId('insight').textContent = message;
+  byId('current-summary').textContent = 'Simulasi · ' + duration(after ?? Infinity);
+  byId('saving-hint').textContent = cut ?
+    'Pengeluaran simulasi ' + money(alternative.grossBurnRate, currency) + ' per bulan.' :
+    'Penghematan berlaku untuk semua kategori.';
+  const metrics = byId('metrics');
+  metrics.replaceChildren();
+  for (const [title, getter] of [
+    ['Pengeluaran per bulan', r => money(r.grossBurnRate, currency)],
+    ['Arus kas per bulan', r => money(r.netCashflow, currency, true)],
+    ['Tanpa pemasukan', withoutIncome],
+  ]) {
+    const pair = element('div');
+    const data = element('dd');
+    const tone = title.startsWith('Arus') ? alternative.status.toLowerCase() : '';
+    data.append(element('strong', getter(alternative), tone));
+    data.append(element('span', 'Awal ' + getter(current)));
+    pair.append(element('dt', title), data);
+    metrics.append(pair);
+  }
+  byId('context').textContent = 'Pemasukan simulasi ' + money(alternative.monthlyIncome, currency) +
+    ' per bulan. ' + summary(alternative) + ' Pengeluaran rata-rata ' + money(alternative.dailyBurnRate, currency) + ' per hari.';
+}
+
+function renderExpenses(current) {
+  const list = byId('items');
+  list.replaceChildren();
+  if (!current.expenses.length) list.append(element('li', 'Belum ada pengeluaran. Tambahkan kategori pertama.', 'empty'));
+  for (const item of current.expenses) {
+    const row = element('li');
+    const category = element('div', item.category, 'category');
+    category.append(element('span', labels[item.bucket]));
+    const bar = element('div', undefined, 'track');
+    const fill = element('div');
+    fill.style.width = (item.shareOfExpenses ?? 0) + '%';
+    bar.append(fill);
+    row.append(category, bar, element('span', pct(item.shareOfExpenses), 'share'),
+      element('strong', money(item.amount, current.currency), 'sum'));
+    for (const [action, title] of [['edit', 'Ubah'], ['trash','Hapus']]) {
+      const btn = element('button', undefined, 'icon');
+      btn.type = 'button';
+      btn.dataset[action] = item.sourceIndex;
+      btn.title = title + ' ' + item.category;
+      btn.setAttribute('aria-label', btn.title);
+      btn.append(icon(action));
+      row.append(btn);
     }
-    if (!Number.isFinite(amount) || amount < 0) {
-      this.showFormError('ERROR: Monthly outflow must be a valid non-negative number.');
-      return;
+    list.append(row);
+  }
+  byId('total').textContent = 'Total ' + money(current.grossBurnRate, current.currency) +
+    (current.expenseRatio === null ? '' : ' · ' + pct(current.expenseRatio) + ' dari pemasukan');
+}
+
+function renderBudget(current) {
+  const container = byId('allocation');
+  const rules = Object.values(current.rule503020);
+  byId('net-savings').textContent = current.savingsRate === null ? '' :
+    'Tabungan bersih ' + pct(current.savingsRate) + ' dari pemasukan, setelah memperhitungkan surplus atau defisit.';
+  const max = Math.max(100, ...rules.map(r => r.actualPct ?? 0));
+  container.replaceChildren();
+  if (current.expenseRatio === null) container.append(element('p', 'Isi pemasukan untuk membandingkan persentase.'));
+  for (const rule of rules) {
+    const row = element('div', undefined, 'budget-row');
+    row.append(element('strong', rule.label), element('span', money(rule.amount, current.currency)));
+    const track = element('div', undefined, 'track');
+    const fill = element('div');
+    fill.style.width = (rule.actualPct ?? 0) / max * 100 + '%';
+    const target = element('i');
+    target.style.left = rule.targetPct / max * 100 + '%';
+    track.append(fill, target);
+    row.append(track, element('span', 'Aktual ' + pct(rule.actualPct)), element('span', 'Acuan ' + pct(rule.targetPct)));
+    container.append(row);
+  }
+}
+
+function renderBalances({current, alternative}) {
+  byId('monthly').replaceChildren(...current.projection.map((point, i) => {
+    const row = element('tr');
+    const label = element('th', i ? number(i) : 'Kini');
+    label.scope = 'row';
+    row.append(label, element('td', balanceText(point, current.currency)),
+      element('td', balanceText(alternative.projection[i], current.currency)));
+    return row;
+  }));
+}
+
+export function setupView() {
+  const plot = setupChart();
+  let last;
+  byId('rate').textContent = rateNote;
+  return function render(plan, result) {
+    renderInputs(plan, result.current);
+    renderPrimary(result);
+    plot(result);
+    if (last?.expenses !== plan.expenses || last.currency !== plan.currency ||
+        last.monthlyIncome !== plan.monthlyIncome || last.incomeCurrency !== plan.incomeCurrency) {
+      renderExpenses(result.current);
     }
-
-    this.state.expenses.push({ category, amount, bucket });
-    this.elExpenseCategory.value = '';
-    this.elExpenseAmount.value = '';
-    this.render();
-  }
-
-  deleteExpense(category) {
-    this.state.expenses = this.state.expenses.filter(
-      (item) => item.category.toLowerCase() !== String(category).toLowerCase()
-    );
-    this.render();
-  }
-
-  exportReportFile() {
-    const report = analyzeFinancialLedger(this.state);
-    const text = generateTextAuditReport(report);
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `runway_audit_${report.currency.toLowerCase()}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }
-
-  render() {
-    const report = analyzeFinancialLedger(this.state);
-    const ccy = report.currency;
-    const isSurplus = report.status === 'SURPLUS';
-    const isDeficit = report.status === 'DEFICIT';
-
-    // KPI 01: Financial Runway
-    const primaryMonths = report.runway.primaryMonths;
-    const primaryDays = report.runway.primaryDays;
-    this.elRunwayPrimary.textContent = Number.isFinite(primaryMonths)
-      ? `${primaryMonths.toFixed(2)} MO`
-      : '∞ MO';
-    this.elRunwayPrimary.className = `kpi-value tabular ${
-      isDeficit ? 'text-deficit' : 'text-surplus'
-    }`;
-
-    this.elRunwayBadge.textContent = isDeficit ? 'DEPLETING' : 'AUTONOMOUS';
-    this.elRunwayBadge.className = `status-pill ${
-      isDeficit ? 'status-deficit' : 'status-surplus'
-    }`;
-
-    this.elRunwayDays.textContent = Number.isFinite(primaryDays)
-      ? `${primaryDays} DAYS`
-      : 'INFINITE';
-    this.elRunwayGross.textContent = formatRunwayHorizon(
-      report.runway.grossMonths,
-      report.runway.grossDays
-    );
-    this.elRunwayNet.textContent = formatRunwayHorizon(
-      report.runway.netMonths,
-      report.runway.netDays
-    );
-
-    // KPI 02: Monthly Burn Rate
-    this.elBurnRatioBadge.textContent = `${report.expenseRatio.toFixed(2)}% OF INC`;
-    this.elBurnRatioBadge.className = `status-pill ${
-      report.expenseRatio > 100 ? 'status-deficit' : 'status-surplus'
-    }`;
-    this.elGrossBurn.textContent = formatCurrency(report.grossBurnRate, ccy);
-    this.elDailyBurn.textContent = `${formatCurrency(report.dailyBurnRate, ccy)} / DAY`;
-    this.elNetBurn.textContent =
-      report.netBurnRate > 0
-        ? `${formatCurrency(report.netBurnRate, ccy)} / MO`
-        : `${formatCurrency(0, ccy)} (NONE)`;
-    this.elPeakDriver.textContent = report.highestExpense
-      ? `${report.highestExpense.category} (${report.highestExpense.shareOfExpenses.toFixed(1)}%)`
-      : 'NONE';
-
-    // KPI 03: Net Monthly Cashflow
-    this.elStatusBadge.textContent = report.status;
-    this.elStatusBadge.className = `status-pill ${
-      isDeficit ? 'status-deficit' : isSurplus ? 'status-surplus' : 'status-neutral'
-    }`;
-    this.elNetCashflow.textContent = formatCurrency(report.netCashflow, ccy, {
-      showPlus: true,
-    });
-    this.elNetCashflow.className = `kpi-value tabular ${
-      isDeficit ? 'text-deficit' : isSurplus ? 'text-surplus' : 'text-primary'
-    }`;
-    this.elMonthlyIncome.textContent = formatCurrency(report.monthlyIncome, ccy);
-    const netMarginPct = 100 - report.expenseRatio;
-    this.elNetMargin.textContent = `${netMarginPct >= 0 ? '+' : ''}${netMarginPct.toFixed(2)}%`;
-    this.elCategoryCount.textContent = `${report.expenses.length} ITEMS`;
-
-    // KPI 04: Liquid Reserve
-    this.elCashReserve.textContent = formatCurrency(report.cashReserve, ccy);
-    this.elEffectiveBuffer.textContent = formatCurrency(
-      report.runway.effectiveLiquidBuffer,
-      ccy
-    );
-    this.elSavingsRate.textContent = `${report.rule503020.savings.actualPct.toFixed(2)}%`;
-
-    const allOptimal =
-      report.rule503020.needs.status === 'OPTIMAL' &&
-      report.rule503020.wants.status === 'OPTIMAL' &&
-      report.rule503020.savings.status === 'OPTIMAL';
-    this.elRuleCompliance.textContent = allOptimal ? 'OPTIMAL (3/3)' : 'VARIANCE ALERT';
-    this.elRuleCompliance.className = allOptimal ? 'text-surplus' : 'text-deficit';
-
-    // Render 50/30/20 Table & Bars
-    this.renderRule503020(report);
-
-    // Render Expense Ledger Table
-    this.renderExpenseLedger(report);
-
-    // Render Advisory & Plaintext Report
-    this.elAdvisoryCode.textContent = `STATE: ${report.status}`;
-    this.elAdvisoryBanner.textContent = report.advisory;
-    this.elAdvisoryBanner.className = `advisory-box ${
-      isDeficit ? 'advisory-deficit' : 'advisory-surplus'
-    }`;
-    this.elRawAuditOutput.textContent = generateTextAuditReport(report);
-  }
-
-  renderRule503020(report) {
-    const ccy = report.currency;
-    const buckets = [
-      report.rule503020.needs,
-      report.rule503020.wants,
-      report.rule503020.savings,
-    ];
-
-    this.elRuleTbody.innerHTML = buckets
-      .map((b) => {
-        const isOptimal = b.status === 'OPTIMAL';
-        const badgeClass = isOptimal ? 'status-surplus' : 'status-deficit';
-        const badgeText = isOptimal ? 'OK' : 'WARN';
-        const varSign = b.variancePct > 0 ? '+' : '';
-        return `
-          <tr>
-            <td>${b.bucket}</td>
-            <td class="num-col">${formatCurrency(b.amount, ccy)}</td>
-            <td class="num-col">${b.actualPct.toFixed(2)}%</td>
-            <td class="num-col">${b.targetPct.toFixed(0)}%</td>
-            <td class="num-col ${isOptimal ? 'text-surplus' : 'text-deficit'}">${varSign}${b.variancePct.toFixed(2)}%</td>
-            <td class="status-col"><span class="status-pill ${badgeClass}">${badgeText}</span></td>
-          </tr>
-        `;
-      })
-      .join('');
-
-    this.elRuleBars.innerHTML = buckets
-      .map((b) => {
-        const isOptimal = b.status === 'OPTIMAL';
-        const fillWidth = Math.min(100, Math.max(0, b.actualPct));
-        const fillClass = isOptimal ? 'fill-surplus' : 'fill-deficit';
-        return `
-          <div class="rule-bar-item">
-            <div class="rule-bar-header tabular">
-              <span>${b.label}</span>
-              <span>${b.actualPct.toFixed(1)}% / ${b.targetPct.toFixed(0)}% TARGET</span>
-            </div>
-            <div class="meter-track">
-              <div class="meter-fill ${fillClass}" style="width: ${fillWidth}%"></div>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-  }
-
-  renderExpenseLedger(report) {
-    const ccy = report.currency;
-    if (report.expenses.length === 0) {
-      this.elLedgerTbody.innerHTML = `
-        <tr>
-          <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 24px;">
-            NO EXPENSE LINE ITEMS RECORDED IN CURRENT LEDGER
-          </td>
-        </tr>
-      `;
-    } else {
-      this.elLedgerTbody.innerHTML = report.expenses
-        .map((item) => {
-          const idx = String(item.index).padStart(2, '0');
-          const barWidth = Math.min(100, Math.max(2, item.shareOfExpenses));
-          const fillClass =
-            item.bucket === 'SAVINGS'
-              ? 'fill-surplus'
-              : item.shareOfIncome > 35
-                ? 'fill-deficit'
-                : '';
-
-          return `
-            <tr>
-              <td class="idx-col">${idx}</td>
-              <td>${this.escapeHtml(item.category)}</td>
-              <td><span class="bucket-tag">${item.bucket}</span></td>
-              <td class="num-col">${formatCurrency(item.amount, ccy)}</td>
-              <td class="num-col">${item.shareOfExpenses.toFixed(2)}%</td>
-              <td class="num-col">${item.shareOfIncome.toFixed(2)}%</td>
-              <td class="bar-col">
-                <div class="meter-track">
-                  <div class="meter-fill ${fillClass}" style="width: ${barWidth}%"></div>
-                </div>
-              </td>
-              <td class="act-col">
-                <button type="button" class="del-btn" data-delete-category="${this.escapeHtml(item.category)}">DEL</button>
-              </td>
-            </tr>
-          `;
-        })
-        .join('');
-    }
-
-    this.elLedgerTfoot.innerHTML = `
-      <tr>
-        <td colspan="3">TOTAL MONTHLY OUTFLOW (BURN RATE)</td>
-        <td class="num-col">${formatCurrency(report.grossBurnRate, ccy)}</td>
-        <td class="num-col">100.00%</td>
-        <td class="num-col ${report.expenseRatio > 100 ? 'text-deficit' : 'text-surplus'}">${report.expenseRatio.toFixed(2)}%</td>
-        <td colspan="2"></td>
-      </tr>
-    `;
-  }
-
-  escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
+    if (!byId('budget').hidden) renderBudget(result.current);
+    if (!byId('balances').hidden) renderBalances(result);
+    last = plan;
+  };
 }

@@ -1,11 +1,3 @@
-/**
- * @file main.js
- * @description Browser entry point for the Runway Swiss Minimalist Financial Ledger.
- */
+import { start } from './ui/controller.js';
 
-import { LedgerAppController } from './ui/ledgerView.js';
-
-document.addEventListener('DOMContentLoaded', () => {
-  const app = new LedgerAppController();
-  app.init();
-});
+start();

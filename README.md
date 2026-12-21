@@ -1,139 +1,93 @@
-<div align="center">
+# Runway
 
-<h1>runway</h1>
+Runway memperkirakan berapa lama saldo kas akan bertahan. Ubah pemasukan atau pengeluaran untuk membandingkan kondisi awal dengan satu simulasi. Aplikasi web dan CLI memakai mesin perhitungan yang sama.
 
-<p>
-  Personal and venture financial ledger for burn-rate analysis, capital runway modeling, and 50/30/20 allocation audits in USD, EUR, and IDR.
-</p>
+## Menjalankan aplikasi
 
-<p>
-  <a href="package.json"><img src="https://img.shields.io/badge/Version-2.0.0-09090B?style=flat-square" alt="Version 2.0.0" /></a>
-  <a href="src/core/currency.js"><img src="https://img.shields.io/badge/Currencies-USD_%7C_EUR_%7C_IDR-10B981?style=flat-square" alt="USD EUR IDR" /></a>
-  <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.0" /></a>
-  <a href="#testing"><img src="https://img.shields.io/badge/node%3Atest-6_passed-16A34A?style=flat-square&logo=node.js&logoColor=white" alt="node:test 6 passed" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-15803D?style=flat-square" alt="License MIT" /></a>
-</p>
+Gunakan Node.js 24 atau 26, npm, dan Chrome untuk tes browser. Dari direktori proyek di PowerShell jalankan
 
-<p>
-  <a href="#features">Features</a> &middot;
-  <a href="#financial-model">Financial Model</a> &middot;
-  <a href="#tech-stack">Tech Stack</a> &middot;
-  <a href="#quickstart">Quickstart</a> &middot;
-  <a href="#testing">Testing</a> &middot;
-  <a href="#project-structure">Project Structure</a> &middot;
-  <a href="#license">License</a>
-</p>
-
-</div>
-
-`runway` separates its financial engine (`src/core/`) from its presentation layer so the same zero-dependency ES modules power both an interactive browser ledger (`index.html`, `src/ui/ledgerView.js`) and a headless CLI simulation suite (`src/cli.js`).
-
-## Features
-
-- High-density dark grid interface built in `#09090B` / `#0D0D10` with `1px` structural borders (`#27272A`), `#FAFAFA` readouts, `#10B981` surplus indicators, `#F43F5E` deficit alerts, and `JetBrains Mono` (`tabular-nums`) for aligned numeric columns.
-- Multi-currency engine (`src/core/currency.js`) supporting `USD`, `EUR`, and `IDR` formatting and live FX conversion across line items and totals.
-- Four built-in presets in `src/core/scenarios.js` (`SURPLUS_USD`, `DEFICIT_USD`, `ACADEMIC_IDR`, and `CONTINENTAL_EUR`) for quick stress testing.
-- Real-time calculation of monthly gross burn, daily burn velocity, net cashflow, operating margin, zero-income gross runway, deficit depletion net runway, and 50/30/20 allocation compliance (`src/core/runwayEngine.js`).
-- Plaintext audit report generator (`src/core/exporter.js`) exporting structured `.TXT` summaries, plus a headless CLI runner (`npm run simulate`).
-
-## Financial Model
-
-Given monthly income inflow $I$, liquid cash reserve $R_0$, and $n$ categorized monthly expense items $E_1, E_2, \dots, E_n$:
-
-### Gross Burn, Daily Velocity, and Net Cashflow
-
-$$B_{\text{gross}} = \sum_{i=1}^{n} E_i, \qquad B_{\text{daily}} = \frac{B_{\text{gross}}}{30}$$
-
-$$CF_{\text{net}} = I - B_{\text{gross}}, \qquad B_{\text{net}} = \max(0,\, B_{\text{gross}} - I)$$
-
-### Runway Horizons (Months and Days)
-
-1. **Zero-Income Gross Runway** measures how long post-cycle liquid capital $R_{\text{eff}} = R_0 + \max(0, CF_{\text{net}})$ sustains operating outflow if income drops to zero:
-
-$$\text{Runway}_{\text{gross (months)}} = \frac{R_{\text{eff}}}{B_{\text{gross}}}, \qquad \text{Runway}_{\text{gross (days)}} = \text{round}\!\left(\frac{R_{\text{eff}}}{B_{\text{gross}}} \times 30\right)$$
-
-2. **Deficit Depletion Net Runway** measures time until reserve $R_0$ is exhausted during a monthly deficit ($B_{\text{net}} > 0$):
-
-$$\text{Runway}_{\text{net (months)}} = \begin{cases} \dfrac{R_0}{B_{\text{net}}} & \text{if } B_{\text{net}} > 0 \\[8pt] \infty \text{ (Self-Sustaining)} & \text{if } CF_{\text{net}} \ge 0 \end{cases}$$
-
-### 50 / 30 / 20 Allocation Audit
-
-Each expense maps to $\mathcal{B} \in \{\text{NEEDS}, \text{WANTS}, \text{SAVINGS}\}$, and positive net surplus is credited toward savings capacity:
-
-$$\text{Share}_{\text{NEEDS}} = \frac{\sum_{E_i \in \text{NEEDS}} E_i}{I} \le 50\%, \qquad \text{Share}_{\text{WANTS}} = \frac{\sum_{E_i \in \text{WANTS}} E_i}{I} \le 30\%$$
-
-$$\text{Share}_{\text{SAVINGS}} = \frac{\sum_{E_i \in \text{SAVINGS}} E_i + \max(0, CF_{\text{net}})}{I} \ge 20\%$$
-
-## Tech Stack
-
-| Layer | Technology |
-| :--- | :--- |
-| Core Engine & CLI | Zero-dependency ES Modules (`src/core/`, `src/cli.js`) on Node.js |
-| Web UI & Styling | Vanilla JavaScript DOM controller (`src/ui/ledgerView.js`), CSS3 (`src/styles/ledger.css`) |
-| Build Tooling | Vite `6.0.0` |
-| Testing & CI | Built-in Node test runner (`node --test`), GitHub Actions Pages workflow (`.github/workflows/deploy.yml`) |
-
-## Quickstart
-
-```bash
-# 1. Clone and install dependencies
-git clone https://github.com/4jeeh/runway.git
-cd runway
-npm install
-
-# 2. Run automated verification tests
-npm test
-
-# 3. Run the headless CLI simulation suite
-npm run simulate
-
-# 4. Launch the interactive web ledger (http://localhost:5173)
-npm run dev
-
-# 5. Build and preview the production bundle
-npm run build
-npm run preview
+```powershell
+npm.cmd ci
+npm.cmd run dev
 ```
 
-## Testing
+Buka alamat lokal yang ditampilkan Vite. Di Linux atau macOS gunakan `npm` sebagai pengganti `npm.cmd`. Untuk hosting statis, jalankan `npm.cmd run build`, lalu layani direktori `dist/` lewat HTTP. Untuk meninjau hasil di komputer sendiri, gunakan `npm.cmd run preview`.
 
-All six unit tests in `tests/runwayEngine.test.js` pass under Node's native test runner (`node --test tests/*.test.js`):
+## Mencoba simulasi
 
-- Deterministic tabular currency formatting for `USD`, `EUR`, and `IDR`.
-- Cross-currency FX conversion accuracy across `USD`, `EUR`, and `IDR`.
-- Surplus scenario burn rate, gross runway, and 50/30/20 compliance.
-- Deficit scenario net burn and reserve depletion runway.
-- Duplicate category detection and bucket inference.
-- Plaintext `.TXT` audit report structure and completeness.
+1. Layar pertama memakai contoh defisit dalam USD dengan penghematan 10%. Saldo $4.800, pemasukan $3.200, dan pengeluaran $4.000 menghasilkan defisit $800 per bulan. Jika pengeluaran turun menjadi $3.600, defisit menjadi $400. Dana diperkirakan bertahan 12 bulan, naik dari 6 bulan.
+2. Pilih **Mulai dari nol** untuk mengisi data sendiri dengan mata uang yang sedang aktif. Masukkan saldo yang dapat digunakan hari ini dan pemasukan bersih setelah potongan. Untuk USD gunakan titik desimal, misalnya `1250.50`. Untuk EUR dan IDR gunakan koma, misalnya `1250,50`.
+3. Buka **Rincian** untuk menambah, mengubah, atau menghapus kategori. Pengeluaran bulanan selalu berasal dari jumlah kategori. Nama yang sama setelah spasi dan kapitalisasi diseragamkan akan ditolak.
+4. Geser pengatur pemasukan atau penghematan. **Tanpa pemasukan** menyetel perubahan pemasukan ke −100%. Mematikannya mengembalikan perubahan ke 0%. Penghematan mengurangi setiap kategori secara proporsional, termasuk transfer tabungan.
+5. Bandingkan proyeksi untuk 6, 12, 24, atau 36 bulan. Ketuk grafik atau gunakan tombol panah saat grafik mendapat fokus. **Saldo bulanan** menyajikan data yang sama dalam tabel, termasuk kekurangan setelah saldo habis.
+6. Di **Anggaran**, ubah acuan persentase untuk kondisi awal. **Ekspor laporan** mengunduh TXT dengan rincian kondisi awal dan simulasi bila ada perubahan.
+7. **Atur ulang** di panel simulasi menetralkan kedua pengatur. Tombol pulihkan di samping **Data keuangan** memuat ulang data awal. **Urungkan** mengembalikan sampai 50 perubahan selama halaman terbuka.
 
-## Project Structure
+Semua perhitungan berjalan di perangkat. Aplikasi tidak mengirim atau menyimpan nominal ke server, cookie, atau penyimpanan lokal. Memuat ulang halaman menghapus perubahan. Ekspor untuk menyimpan salinan laporan.
 
-```text
-runway/
-├── .github/
-│   └── workflows/
-│       └── deploy.yml              # GitHub Actions test, build, and Pages workflow
-├── src/
-│   ├── core/
-│   │   ├── currency.js             # Multi-currency formatter and FX converter (USD, EUR, IDR)
-│   │   ├── runwayEngine.js         # Burn rate, runway (months/days), and 50/30/20 solver
-│   │   ├── scenarios.js            # Surplus, deficit, IDR, and EUR presets
-│   │   └── exporter.js             # Plaintext .TXT audit report generator
-│   ├── ui/
-│   │   └── ledgerView.js           # Interactive DOM controller and FX state binding
-│   ├── styles/
-│   │   └── ledger.css              # Dark grid theme and tabular-nums rules
-│   ├── cli.js                      # Headless CLI simulation runner
-│   └── main.js                     # Browser entry point
-├── tests/
-│   └── runwayEngine.test.js        # Automated node:test suite (6 test cases)
-├── index.html                      # Web ledger layout
-├── package.json                    # Scripts and Vite configuration
-├── vite.config.js
-├── LICENSE                         # MIT License
-└── README.md
+## Rumus dan asumsi
+
+Gunakan saldo cair saat ini `R`, pemasukan bersih bulanan `I`, total arus keluar `G`, serta transfer ke tabungan atau investasi di luar saldo yang sedang diproyeksikan `T`. Angka pemasukan dan pengeluaran dianggap tetap, dengan arus yang merata sepanjang bulan. Satu bulan setara 30 hari. Proyeksi mengabaikan bunga, inflasi, fluktuasi kurs, dan tanggal jatuh tempo.
+
+| Besaran | Perhitungan |
+| --- | --- |
+| Pengeluaran bulanan atau gross burn | `G = jumlah semua kategori`, termasuk `T` |
+| Arus kas bersih | `C = I − G` |
+| Penggunaan cadangan atau net burn | `B = maks(0, −C)` |
+| Daya tahan saat ini | `R / B` bulan jika defisit. Jika seimbang atau surplus, tidak ada tanggal habis |
+| Daya tahan tanpa pemasukan | `R / G` bulan bila ada pengeluaran. Pemasukan diasumsikan berhenti hari ini |
+| Saldo bulan ke-t | `maks(0, R + t × C)` dengan bulan ke-0 sebagai titik awal |
+| Kekurangan kumulatif | `maks(0, −(R + t × C))` |
+| Porsi pengeluaran kategori | `nominal kategori / G × 100%` |
+| Porsi alokasi tabungan | `(T + maks(0, C)) / I × 100%` |
+| Tingkat tabungan bersih | `(T + C) / I × 100%`, termasuk pengurangan cadangan saat defisit |
+
+Jika penyebut persentase nol, laporan menampilkan tanda “—”. Saldo awal nol saat defisit berarti dana habis sejak awal. Saat pengeluaran nol, saldo tidak terkuras. Grafik berhenti pada titik habis yang tepat, termasuk di tengah bulan. Kekurangan di tabel menunjukkan pendanaan tambahan yang diperlukan bila rencana diteruskan.
+
+**Perubahan dari versi sebelumnya.** Perhitungan tanpa pemasukan kini memakai saldo yang sudah tersedia. Misalnya, $18.000 dibagi $3.600 memberi 5 bulan. Surplus $1.400 hanya masuk ke proyeksi akhir bulan pertama jika pemasukan berlanjut.
+
+### Anggaran
+
+Acuan awal membagi pemasukan bersih menjadi 50% kebutuhan, 30% keinginan, dan 20% tabungan. Persentase bisa disesuaikan dengan bilangan bulat yang totalnya 100%. Dua kelompok pertama memakai acuan sebagai batas atas dan tabungan sebagai sasaran minimum. Alokasi bisa melebihi 100% bila sebagian pengeluaran memakai cadangan. Transfer tabungan dihitung sekali sebagai kas keluar dari rekening ini. Hanya pindah dana antarrekening yang dikeluarkan dari cakupan saldo yang perlu dicatat sebagai transfer.
+
+### Mata uang dan pembulatan
+
+- Kurs simulasi tetap sebesar 1 USD = 0,92 EUR = 15.850 IDR. Runway tidak mengambil kurs pasar.
+- Setiap nominal menyimpan mata uang asalnya. Mengganti mata uang hanya mengubah penyajian. Mengedit satu nominal menggunakan mata uang saat ini tanpa mengonversi ulang nominal lain.
+- Ketiga mata uang menerima hingga dua angka desimal di UI. Domain membulatkan nilai masukan positif ke satuan 0,01 terdekat dengan setengah dibulatkan ke atas. Penghematan juga dibulatkan per kategori dalam mata uang asal.
+- Perhitungan menggunakan bilangan bulat `BigInt` dalam satuan bersama, 36.455.000 unit per USD. Nilai ini habis dibagi 100, 92, dan 1.585.000. Jika kurs diubah, periksa kembali penyebut bersama. Total, proyeksi, dan rasio dihitung sebelum pembulatan tampilan. Jumlah nominal terkonversi yang terlihat bisa berbeda beberapa sen dari totalnya.
+- Batas satu nominal adalah 10 triliun, termasuk setelah pengaturan simulasi. Proyeksi dengan satuan 0,01 di luar rentang bilangan bulat aman JavaScript ditolak. Durasi dan persen ditampilkan dengan maksimal dua desimal. Hari dibulatkan dari nilai bulan sebelum pembulatan. Hasil tetap merupakan estimasi.
+
+Konsep saldo dibagi net burn mengikuti [panduan runway Stripe](https://stripe.com/resources/more/how-to-calculate-startup-runway). Acuan anggaran merujuk pada [materi CFPB](https://files.consumerfinance.gov/f/documents/cfpb_building_block_activities_analyzing-budgets_guide.pdf). Definisi tabungan bersih mengadaptasi [penjelasan BEA mengenai pendapatan dan pengeluaran](https://www.bea.gov/news/pio-release-additional-information) untuk satu saldo kas dan transfer tabungan yang dilacak pengguna.
+
+## CLI
+
+Tanpa argumen, CLI menampilkan empat laporan awal. Argumen opsional berurutan berupa nama contoh, persentase perubahan pemasukan dari −100 hingga 100, lalu persentase penghematan dari 0 hingga 100.
+
+```powershell
+npm.cmd run simulate
+npm.cmd run simulate -- DEFICIT_USD 0 10
+npm.cmd run simulate -- ACADEMIC_IDR -100 0
 ```
 
-## License
+Contoh yang tersedia adalah `SURPLUS_USD`, `DEFICIT_USD`, `ACADEMIC_IDR`, dan `CONTINENTAL_EUR`. Untuk mereproduksi tampilan pertama gunakan perintah kedua.
 
-Released under the [MIT License](LICENSE).
+## Pemeriksaan
+
+```powershell
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run smoke
+```
+
+Tes browser menjalankan build terakhir melalui server pratinjau lokal, sehingga build harus diperbarui lebih dahulu. Chrome harus terpasang. Untuk memakai Edge, setel `$env:RUNWAY_BROWSER = 'msedge'` sebelum menjalankan smoke test. Tes meliputi lima lebar layar, aksesibilitas otomatis dengan axe, konsol, sentuhan, papan ketik, formulir, pergantian kurs, dan perbandingan berkas unduhan dengan mesin. Pemeriksaan otomatis tidak menggantikan pengujian manual pembaca layar.
+
+## Struktur
+
+- `src/core/runwayEngine.js` menghitung arus kas, alokasi, durasi, dan seri bulanan. `currency.js` menangani satuan dan format.
+- `src/core/scenarios.js` memuat contoh. `simulator.js` mengelola transisi data dan perbandingan. `exporter.js` menyusun laporan yang juga dipakai `src/cli.js`.
+- `src/ui/` memisahkan controller, tampilan, grafik SVG, input, dan unduhan. `src/styles/` memisahkan tata letak, hasil, dan rincian.
+- `tests/` memuat pengujian mesin, integrasi, dan browser.
+
+Lisensi proyek [MIT](LICENSE). Font IBM Plex Sans Latin disertakan secara lokal dengan [SIL Open Font License 1.1](public/fonts/OFL.txt).

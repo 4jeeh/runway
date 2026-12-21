@@ -1,9 +1,4 @@
-/**
- * @file runwayEngine.js
- * @description Core financial computation engine for Runway.
- * Implements Monthly Gross/Net Burn Rate, Financial Runway (in months and days),
- * 50/30/20 Rule (Needs / Wants / Savings) allocation auditing, and ledger diagnostics.
- */
+import { cents, fromUnits, getCurrencyConfig, toUnits } from './currency.js';
 
 export const DAYS_PER_MONTH = 30;
 
@@ -20,6 +15,7 @@ export const RULE_50_30_20_TARGETS = Object.freeze({
 });
 
 const NEEDS_KEYWORDS = [
+  'sewa', 'kos', 'makan', 'listrik', 'transportasi', 'kesehatan',
   'housing',
   'rent',
   'dorm',
@@ -46,6 +42,7 @@ const NEEDS_KEYWORDS = [
 ];
 
 const SAVINGS_KEYWORDS = [
+  'tabungan', 'darurat',
   'saving',
   'savings',
   'emergency',
@@ -94,224 +91,110 @@ export function isDuplicateCategory(expenses, category) {
   return expenses.some((item) => String(item.category || '').trim().toLowerCase() === target);
 }
 
-/**
- * Validate and normalize an expense ledger entry.
- * @param {object} rawItem
- * @param {string} rawItem.category
- * @param {number} rawItem.amount
- * @param {string} [rawItem.bucket]
- * @returns {{category: string, amount: number, bucket: 'NEEDS'|'WANTS'|'SAVINGS'}}
- */
-export function normalizeExpenseItem(rawItem) {
-  const category = String(rawItem?.category || '').trim();
-  if (!category) {
-    throw new Error('Expense category name cannot be empty.');
-  }
-  const amount = Number(rawItem?.amount);
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new Error(`Expense amount for "${category}" must be a non-negative number.`);
-  }
-  const bucket = classifyCategoryBucket(category, rawItem?.bucket);
+
+export const labels = { NEEDS: 'Kebutuhan', WANTS: 'Keinginan', SAVINGS: 'Tabungan' };
+
+export function normalizeExpenseItem(item) {
+  const category = typeof item?.category === 'string' ? item.category.trim().replace(/\s+/g, ' ') : '';
+  if (!category || category.length > 80) throw new Error('Isi nama kategori dengan 1 sampai 80 karakter.');
   return {
     category,
-    amount: Number(amount.toFixed(4)),
-    bucket,
+    amount: Number(cents(item.amount)) / 100,
+    bucket: classifyCategoryBucket(category, item.bucket),
   };
 }
 
-/**
- * Compute comprehensive financial ledger analytics, burn rate, runway, and 50/30/20 audit.
- *
- * @param {object} input
- * @param {number} input.monthlyIncome - Monthly income inflow
- * @param {number} [input.cashReserve=0] - Liquid cash/savings reserve on hand
- * @param {string} [input.currency='USD'] - ISO currency code ('USD' | 'EUR' | 'IDR')
- * @param {Array<{category: string, amount: number, bucket?: string}>} [input.expenses=[]] - Ledger items
- * @returns {object} Complete deterministic financial report object
- */
-export function analyzeFinancialLedger(input = {}) {
-  const monthlyIncome = Number(input.monthlyIncome ?? 0);
-  const cashReserve = Number(input.cashReserve ?? 0);
-  const currency = String(input.currency || 'USD').toUpperCase();
+function percent(n, d) {
+  if (d === 0n) return null;
+  const magnitude = n < 0n ? -n : n;
+  const rounded = (magnitude * 10000n + d / 2n) / d;
+  return Number(n < 0n ? -rounded : rounded) / 100;
+}
 
-  if (!Number.isFinite(monthlyIncome) || monthlyIncome < 0) {
-    throw new Error('Monthly income must be a non-negative number.');
-  }
-  if (!Number.isFinite(cashReserve) || cashReserve < 0) {
-    throw new Error('Cash reserve must be a non-negative number.');
-  }
-
-  const normalizedExpenses = (input.expenses || []).map(normalizeExpenseItem);
-
-  const totalOutflow = normalizedExpenses.reduce((sum, item) => sum + item.amount, 0);
-  const explicitSavings = normalizedExpenses
-    .filter((item) => item.bucket === BUCKET_TYPES.SAVINGS)
-    .reduce((sum, item) => sum + item.amount, 0);
-
-  // Gross Burn Rate represents total monthly expenditure across all ledger lines
-  const grossBurnRate = Number(totalOutflow.toFixed(4));
-  const dailyBurnRate = Number((grossBurnRate / DAYS_PER_MONTH).toFixed(4));
-
-  // Net Cashflow (Surplus > 0, Breakeven == 0, Deficit < 0)
-  const netCashflow = Number((monthlyIncome - grossBurnRate).toFixed(4));
-  const netBurnRate = netCashflow < 0 ? Number(Math.abs(netCashflow).toFixed(4)) : 0;
-  const dailyNetBurnRate = Number((netBurnRate / DAYS_PER_MONTH).toFixed(4));
-
-  // Status classification
-  let status = 'BREAKEVEN';
-  if (netCashflow > 1e-6) {
-    status = 'SURPLUS';
-  } else if (netCashflow < -1e-6) {
-    status = 'DEFICIT';
-  }
-
-  // Enrich and sort expense items descending by amount
-  const sortedExpenses = [...normalizedExpenses]
-    .sort((a, b) => b.amount - a.amount)
-    .map((item, idx) => {
-      const shareOfExpenses = grossBurnRate > 0 ? (item.amount / grossBurnRate) * 100 : 0;
-      const shareOfIncome = monthlyIncome > 0 ? (item.amount / monthlyIncome) * 100 : 0;
-      return {
-        index: idx + 1,
-        category: item.category,
-        bucket: item.bucket,
-        amount: item.amount,
-        shareOfExpenses: Number(shareOfExpenses.toFixed(2)),
-        shareOfIncome: Number(shareOfIncome.toFixed(2)),
-      };
-    });
-
-  const highestExpense = sortedExpenses.length > 0 ? sortedExpenses[0] : null;
-
-  // Expense-to-Income Ratio
-  const expenseRatio =
-    monthlyIncome > 0
-      ? Number(((grossBurnRate / monthlyIncome) * 100).toFixed(2))
-      : grossBurnRate > 0
-        ? 100.0
-        : 0.0;
-
-  // Effective liquid buffer after current period surplus (for zero-income autonomy calculation)
-  const effectiveLiquidBuffer =
-    status === 'SURPLUS' ? cashReserve + netCashflow : cashReserve;
-
-  // 1. Gross Runway: How many months/days liquid buffer sustains Gross Burn if income drops to 0
-  const grossRunwayMonths =
-    grossBurnRate > 0
-      ? Number((effectiveLiquidBuffer / grossBurnRate).toFixed(2))
-      : Infinity;
-  const grossRunwayDays =
-    grossBurnRate > 0
-      ? Math.round((effectiveLiquidBuffer / grossBurnRate) * DAYS_PER_MONTH)
-      : Infinity;
-
-  // 2. Net Runway: How many months/days cash reserve lasts at current Net Burn (Deficit)
-  const netRunwayMonths =
-    netBurnRate > 0 ? Number((cashReserve / netBurnRate).toFixed(2)) : Infinity;
-  const netRunwayDays =
-    netBurnRate > 0 ? Math.round((cashReserve / netBurnRate) * DAYS_PER_MONTH) : Infinity;
-
-  // Primary operational runway metric
-  // In DEFICIT: primary urgency is Net Runway (when reserve hits 0 at current deficit).
-  // In SURPLUS/BREAKEVEN: primary readout is Gross Autonomy Runway (months of expenses covered by buffer), while Net Runway is INFINITE.
-  const primaryRunwayMonths = status === 'DEFICIT' ? netRunwayMonths : grossRunwayMonths;
-  const primaryRunwayDays = status === 'DEFICIT' ? netRunwayDays : grossRunwayDays;
-  const primaryRunwayMode =
-    status === 'DEFICIT' ? 'DEFICIT_DEPLETION_HORIZON' : 'ZERO_INCOME_AUTONOMY';
-
-  // 50/30/20 Rule Breakdown
-  const needsTotal = normalizedExpenses
-    .filter((e) => e.bucket === BUCKET_TYPES.NEEDS)
-    .reduce((sum, e) => sum + e.amount, 0);
-
-  const wantsTotal = normalizedExpenses
-    .filter((e) => e.bucket === BUCKET_TYPES.WANTS)
-    .reduce((sum, e) => sum + e.amount, 0);
-
-  // Total savings capacity = explicit savings items + unallocated positive cashflow
-  const unallocatedSurplus = netCashflow > 0 ? netCashflow : 0;
-  const effectiveSavingsTotal = explicitSavings + unallocatedSurplus;
-
-  const needsPct = monthlyIncome > 0 ? (needsTotal / monthlyIncome) * 100 : 0;
-  const wantsPct = monthlyIncome > 0 ? (wantsTotal / monthlyIncome) * 100 : 0;
-  const savingsPct = monthlyIncome > 0 ? (effectiveSavingsTotal / monthlyIncome) * 100 : 0;
-
-  const rule503020 = {
-    needs: {
-      bucket: 'NEEDS',
-      label: 'Essential Needs (50%)',
-      amount: Number(needsTotal.toFixed(2)),
-      actualPct: Number(needsPct.toFixed(2)),
-      targetPct: RULE_50_30_20_TARGETS.NEEDS,
-      targetAmount: Number((monthlyIncome * 0.5).toFixed(2)),
-      variancePct: Number((needsPct - RULE_50_30_20_TARGETS.NEEDS).toFixed(2)),
-      varianceAmount: Number((needsTotal - monthlyIncome * 0.5).toFixed(2)),
-      status: needsPct <= RULE_50_30_20_TARGETS.NEEDS + 1e-6 ? 'OPTIMAL' : 'OVERBUDGET',
-    },
-    wants: {
-      bucket: 'WANTS',
-      label: 'Discretionary Wants (30%)',
-      amount: Number(wantsTotal.toFixed(2)),
-      actualPct: Number(wantsPct.toFixed(2)),
-      targetPct: RULE_50_30_20_TARGETS.WANTS,
-      targetAmount: Number((monthlyIncome * 0.3).toFixed(2)),
-      variancePct: Number((wantsPct - RULE_50_30_20_TARGETS.WANTS).toFixed(2)),
-      varianceAmount: Number((wantsTotal - monthlyIncome * 0.3).toFixed(2)),
-      status: wantsPct <= RULE_50_30_20_TARGETS.WANTS + 1e-6 ? 'OPTIMAL' : 'OVERBUDGET',
-    },
-    savings: {
-      bucket: 'SAVINGS',
-      label: 'Savings & Reserve (20%)',
-      amount: Number(effectiveSavingsTotal.toFixed(2)),
-      actualPct: Number(savingsPct.toFixed(2)),
-      targetPct: RULE_50_30_20_TARGETS.SAVINGS,
-      targetAmount: Number((monthlyIncome * 0.2).toFixed(2)),
-      variancePct: Number((savingsPct - RULE_50_30_20_TARGETS.SAVINGS).toFixed(2)),
-      varianceAmount: Number((effectiveSavingsTotal - monthlyIncome * 0.2).toFixed(2)),
-      status:
-        status !== 'DEFICIT' && savingsPct >= RULE_50_30_20_TARGETS.SAVINGS - 1e-6
-          ? 'OPTIMAL'
-          : 'DEFICIT_OR_UNDERSAVED',
-    },
-  };
-
-  // Generate institutional advisory directive
-  let advisory = '';
-  if (status === 'SURPLUS') {
-    advisory = `SURPLUS POSITION (+${(100 - expenseRatio).toFixed(2)}% net margin). Cashflow is self-sustaining; allocate unencumbered surplus into liquid treasury reserves to extend zero-income autonomy beyond ${Number.isFinite(grossRunwayMonths) ? grossRunwayMonths.toFixed(1) : '∞'} months.`;
-  } else if (status === 'BREAKEVEN') {
-    advisory = `ZERO-MARGIN POSITION (100.00% burn ratio). Operating expenses consume 100% of monthly inflow. Reduce discretionary wants by at least 20% to establish a structural capital buffer.`;
-  } else {
-    const runwayText = Number.isFinite(netRunwayDays)
-      ? `${netRunwayMonths.toFixed(2)} months (${netRunwayDays} days)`
-      : 'immediate exhaustion';
-    advisory = `DEFICIT ALERT (-${(expenseRatio - 100).toFixed(2)}% overburn). Net burn depletes liquid reserve in ${runwayText}. Immediately contract discretionary outflow or expand monthly revenue to restore equilibrium.`;
-  }
-
+function horizon(reserve, gross, burn) {
+  const months = rate => rate ? Number(reserve) / Number(rate) : Infinity;
+  const roundedRatio = (rate, factor) => Number((reserve * BigInt(factor) + rate / 2n) / rate);
+  const days = rate => rate ? roundedRatio(rate, DAYS_PER_MONTH) : Infinity;
+  const rounded = rate => rate ? roundedRatio(rate, 100) / 100 : Infinity;
   return {
-    currency,
-    monthlyIncome: Number(monthlyIncome.toFixed(2)),
-    cashReserve: Number(cashReserve.toFixed(2)),
-    grossBurnRate: Number(grossBurnRate.toFixed(2)),
-    dailyBurnRate: Number(dailyBurnRate.toFixed(2)),
-    netCashflow: Number(netCashflow.toFixed(2)),
-    netBurnRate: Number(netBurnRate.toFixed(2)),
-    dailyNetBurnRate: Number(dailyNetBurnRate.toFixed(2)),
-    expenseRatio,
-    status,
-    runway: {
-      primaryMonths: primaryRunwayMonths,
-      primaryDays: primaryRunwayDays,
-      primaryMode: primaryRunwayMode,
-      grossMonths: grossRunwayMonths,
-      grossDays: grossRunwayDays,
-      netMonths: netRunwayMonths,
-      netDays: netRunwayDays,
-      effectiveLiquidBuffer: Number(effectiveLiquidBuffer.toFixed(2)),
-    },
-    rule503020,
-    expenses: sortedExpenses,
-    highestExpense,
-    advisory,
+    grossMonths: rounded(gross), grossDays: days(gross),
+    netMonths: rounded(burn), netDays: days(burn),
+    depletionMonth: burn ? months(burn) : null,
+    primaryMonths: rounded(burn || gross), primaryDays: days(burn || gross),
+    primaryMode: burn ? 'DEFICIT_DEPLETION_HORIZON' : 'ZERO_INCOME_AUTONOMY',
+  };
+}
+
+function allocation(income, totals, targets, cashflow, value) {
+  const keys = Object.keys(BUCKET_TYPES);
+  if (!keys.every(key => Number.isInteger(targets[key]) && targets[key] >= 0) ||
+      keys.reduce((sum, key) => sum + targets[key], 0) !== 100) {
+    throw new RangeError('Gunakan persentase bulat dengan total 100%.');
+  }
+  return Object.fromEntries(keys.map(bucket => {
+    const savings = bucket === 'SAVINGS';
+    const actual = totals[bucket] + (savings && cashflow > 0n ? cashflow : 0n);
+    const targetPct = targets[bucket];
+    const target = (income * BigInt(targetPct) + 50n) / 100n;
+    const actualPct = percent(actual, income);
+    const met = savings ? actual >= target && cashflow >= 0n : actual <= target;
+    const status = !income ? 'UNAVAILABLE' : met ? 'OPTIMAL' :
+      savings ? 'DEFICIT_OR_UNDERSAVED' : 'OVERBUDGET';
+    return [bucket.toLowerCase(), {
+      bucket, label: labels[bucket], amount: value(actual), actualPct, targetPct,
+      targetAmount: value(target), varianceAmount: value(actual - target),
+      variancePct: actualPct === null ? null : Number((actualPct - targetPct).toFixed(2)), status,
+    }];
+  }));
+}
+
+function projection(reserve, flow, months, value) {
+  if (!Number.isInteger(months) || months < 1 || months > 120) {
+    throw new RangeError('Pilih periode 1 sampai 120 bulan.');
+  }
+  return Array.from({length: months + 1}, (_, month) => {
+    const total = reserve + BigInt(month) * flow;
+    return { month, balance: total > 0n ? value(total) : 0, shortfall: total < 0n ? value(-total) : 0 };
+  });
+}
+
+export function analyzeFinancialLedger(input = {}) {
+  const { monthlyIncome = 0, cashReserve = 0, expenses = [], months = 12,
+    targets = RULE_50_30_20_TARGETS } = input;
+  const currency = getCurrencyConfig(input.currency).code;
+  const value = amount => fromUnits(amount, currency);
+  const income = toUnits(monthlyIncome, input.incomeCurrency ?? currency);
+  const reserve = toUnits(cashReserve, input.reserveCurrency ?? currency);
+  const names = new Set();
+  const totals = { NEEDS: 0n, WANTS: 0n, SAVINGS: 0n };
+  const entries = expenses.map((raw, index) => {
+    const item = normalizeExpenseItem(raw);
+    const key = item.category.toLowerCase();
+    if (names.has(key)) throw new Error('Nama kategori sudah digunakan.');
+    names.add(key);
+    const units = toUnits(item.amount, raw.currency ?? currency);
+    totals[item.bucket] += units;
+    return { ...item, units, sourceIndex: index };
+  });
+  const gross = totals.NEEDS + totals.WANTS + totals.SAVINGS;
+  const cashflow = income - gross;
+  const burn = cashflow < 0n ? -cashflow : 0n;
+  const sorted = entries
+    .sort((a, b) => Number(b.units - a.units))
+    .map(({category, bucket, units, sourceIndex}, i) => ({
+      category, bucket, sourceIndex, index: i + 1, amount: value(units),
+      shareOfExpenses: percent(units, gross), shareOfIncome: percent(units, income),
+    }));
+  const rule503020 = allocation(income, totals, targets, cashflow, value);
+  return {
+    currency, monthlyIncome: value(income), cashReserve: value(reserve),
+    grossBurnRate: value(gross), dailyBurnRate: fromUnits(gross, currency, DAYS_PER_MONTH),
+    netBurnRate: value(burn), dailyNetBurnRate: fromUnits(burn, currency, DAYS_PER_MONTH),
+    netCashflow: value(cashflow), expenseRatio: percent(gross, income), margin: percent(cashflow, income),
+    status: burn ? 'DEFICIT' : cashflow > 0n ? 'SURPLUS' : 'BREAKEVEN',
+    runway: horizon(reserve, gross, burn), rule503020,
+    savingsRate: percent(totals.SAVINGS + cashflow, income), savingsTransfers: value(totals.SAVINGS),
+    expenses: sorted, highestExpense: gross ? sorted[0] : null,
+    projection: projection(reserve, cashflow, months, value),
   };
 }

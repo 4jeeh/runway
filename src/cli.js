@@ -1,24 +1,14 @@
-/**
- * @file cli.js
- * @description Command-line simulation runner for Runway.
- * Executes deterministic financial simulations across Surplus (Income > Expenses),
- * Deficit (Expenses > Income), and Multi-Currency (USD, EUR, IDR) scenarios.
- */
-
-import { generateTextAuditReport } from './core/exporter.js';
-import { analyzeFinancialLedger } from './core/runwayEngine.js';
+import { exportSimulation } from './core/exporter.js';
+import { createPlan, simulate } from './core/simulator.js';
 import { SIMULATION_SCENARIOS } from './core/scenarios.js';
 
-function runSimulationSuite() {
-  const scenarioKeys = ['SURPLUS_USD', 'DEFICIT_USD', 'ACADEMIC_IDR', 'CONTINENTAL_EUR'];
-
-  for (const key of scenarioKeys) {
-    const scenario = SIMULATION_SCENARIOS[key];
-    const report = analyzeFinancialLedger(scenario);
-    console.log(`\n>>> EXECUTING ${scenario.name}`);
-    console.log(`>>> ${scenario.description}\n`);
-    console.log(generateTextAuditReport(report));
+const [id, income = '0', cut = '0'] = process.argv.slice(2);
+try {
+  for (const key of id ? [id] : Object.keys(SIMULATION_SCENARIOS)) {
+    const plan = { ...createPlan(key), incomeChange: Number(income), cut: Number(cut) };
+    process.stdout.write(exportSimulation(simulate(plan)) + '\n\n');
   }
+} catch (error) {
+  process.stderr.write(error.message + '\n');
+  process.exitCode = 1;
 }
-
-runSimulationSuite();

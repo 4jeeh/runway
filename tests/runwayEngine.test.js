@@ -46,11 +46,10 @@ test('Scenario 01 (Surplus: Income > Expenses) computes accurate burn rate, runw
   assert.equal(report.netBurnRate, 0);
   assert.equal(report.expenseRatio, 72.0);
 
-  // Effective liquid buffer = 18,000 + 1,400 surplus = 19,400
-  // Gross Runway = 19,400 / 3,600 = 5.39 months (162 days)
-  assert.equal(report.runway.effectiveLiquidBuffer, 19400.0);
-  assert.equal(report.runway.grossMonths, 5.39);
-  assert.equal(report.runway.grossDays, 162);
+  // The first projected surplus is unavailable if income stops today.
+  assert.equal(report.projection[1].balance, 19400.0);
+  assert.equal(report.runway.grossMonths, 5);
+  assert.equal(report.runway.grossDays, 150);
   assert.equal(report.runway.netMonths, Infinity);
 
   // 50/30/20 Rule verification:
@@ -110,7 +109,7 @@ test('Duplicate category detection and bucket inference work accurately', () => 
 test('Plaintext audit report exporter produces complete structured table output', () => {
   const report = analyzeFinancialLedger(SIMULATION_SCENARIOS.ACADEMIC_IDR);
   const txt = generateTextAuditReport(report);
-  assert.match(txt, /RUNWAY \/\/ SWISS MINIMALIST FINANCIAL LEDGER/);
-  assert.match(txt, /Boarding House \(Kost\)/);
-  assert.match(txt, /50\/30\/20 ALLOCATION BENCHMARK/);
+  assert.match(txt, /Runway/);
+  assert.ok(txt.includes(report.highestExpense.category));
+  assert.match(txt, /50\/30\/20/);
 });
