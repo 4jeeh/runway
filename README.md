@@ -1,4 +1,36 @@
-# Runway
+<div align="center">
+
+<img src="public/mark.svg" width="56" alt="Logo Runway" />
+
+<h1>Runway</h1>
+
+<p>
+  Simulator arus kas, daya tahan saldo kas, dan alokasi anggaran 50/30/20 dengan perhitungan presisi <code>BigInt</code> dalam USD, EUR, dan IDR.
+</p>
+
+<p>
+  <a href="package.json"><img src="https://img.shields.io/badge/Versi-2.0.0-111827?style=flat-square" alt="Versi 2.0.0" /></a>
+  <a href="src/core/currency.js"><img src="https://img.shields.io/badge/Mata_Uang-USD_%7C_EUR_%7C_IDR-2451E6?style=flat-square" alt="USD EUR IDR" /></a>
+  <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-6.4-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite 6.4" /></a>
+  <a href="#pemeriksaan"><img src="https://img.shields.io/badge/Tes-22_unit_%2B_8_smoke-16A34A?style=flat-square" alt="22 unit test dan 8 smoke lulus" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Lisensi-MIT-15803D?style=flat-square" alt="Lisensi MIT" /></a>
+</p>
+
+<p>
+  <a href="#menjalankan-aplikasi">Instalasi</a> &middot;
+  <a href="#mencoba-simulasi">Simulasi</a> &middot;
+  <a href="#rumus-dan-asumsi">Rumus</a> &middot;
+  <a href="#cli">CLI</a> &middot;
+  <a href="#pemeriksaan">Pemeriksaan</a> &middot;
+  <a href="#struktur">Struktur</a> &middot;
+  <a href="LICENSE">Lisensi</a>
+</p>
+
+</div>
+
+![Pratinjau desktop Runway dengan simulasi proyeksi saldo 6 bulan ke 12 bulan](docs/preview-desktop.jpg)
+
+[Layar HP](docs/preview-mobile.jpg)
 
 Runway memperkirakan berapa lama saldo kas akan bertahan. Ubah pemasukan atau pengeluaran untuk membandingkan kondisi awal dengan satu simulasi. Aplikasi web dan CLI memakai mesin perhitungan yang sama.
 
